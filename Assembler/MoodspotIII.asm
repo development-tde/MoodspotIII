@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V2.1 Bootloader V4.0
-;*  File      :	MoodspotIII_V2.1_V4.0.asm
+;*  Version   :	Application V2.2 Bootloader V4.0
+;*  File      :	MoodspotIII_V2.2_V4.0.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=2
-.equ	FW_Minor=1
+.equ	FW_Minor=2
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -23,13 +23,13 @@
 #define Application
 #define Bootloader
 
-#define CRC_Off
+;#define CRC_Off
 ;#define TESTING
 ;#define NoLEDRed
 ;#define NoLEDGreen
 
-#define TableFromFlash
-#define WRGBtable_V0_1_0		; World Forum Den Haag versie 25W
+;#define TableFromFlash
+;#define WRGBtable_V0_1_0		; World Forum Den Haag versie 25W
 ;#define WRGBtable_V27_1_0		; Versie 35W
 ;#define Table_V20_1_0			; Versie WD2400
 
@@ -56,6 +56,8 @@
 ;*	TODO: production data table fault indication
 ;* V2.1	MoodSpot power increased from 25 to 35W
 ;*	Internal Temp limits updated
+;* V2.2	MCP4725A0/A1/A2/A3 supported
+;*	Bug: Blink_GreenDatafail
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -602,6 +604,9 @@
 .def	F_PCB_V03=R22
 .equ	PCB_V03=4
 
+.def	F_DacError=R22
+.equ	DacError=5
+
 ;* ------------------------------------------------------------------------
 ;*  Timer Equates:
 ;* ------------------------------------------------------------------------
@@ -637,8 +642,14 @@
 ;* ------------------------------------------------------------------------
 
 .equ	Slave_TCA9555=$40
-.equ	Slave_MCP4725_Ch1=$C0
-.equ	Slave_MCP4725_Ch2=$C2
+.equ	Slave_MCP4725A0_Ch1=$C0
+.equ	Slave_MCP4725A0_Ch2=$C2
+.equ	Slave_MCP4725A1_Ch1=$C4
+.equ	Slave_MCP4725A1_Ch2=$C6
+.equ	Slave_MCP4725A2_Ch1=$C8
+.equ	Slave_MCP4725A2_Ch2=$CA
+.equ	Slave_MCP4725A3_Ch1=$CC
+.equ	Slave_MCP4725A3_Ch2=$CE
 
 ;* ------------------------------------------------------------------------
 ;*  IO Expander Registers:
@@ -1132,6 +1143,9 @@ TWIRead:	.BYTE 1		; TWI Nr of bytes to be received
 
 TWI_WriteBuffer:.BYTE 16
 
+Slave_MCP4725_Ch1:.BYTE 1
+Slave_MCP4725_Ch2:.BYTE 1
+
 IOExp_InReg0:.BYTE 1		; 
 IOExp_OutReg1:.BYTE 1		; 
 IOExp_OutReg1_:.BYTE 1		; 
@@ -1476,6 +1490,12 @@ Store_PCBRevision:				;
 PCB_Old:
 
 	call	InitIO
+
+;* ------------------------------------------------------------------------
+;*  Scan for I2C DACs:
+;* ------------------------------------------------------------------------
+
+	call	Search_I2S
 
 ;* ------------------------------------------------------------------------
 ;*  Emitter Table & Device Type:
@@ -4143,6 +4163,8 @@ End_LEDTimeout:
 	sbr	F_BlockLED,(1<<BlockLED)
 	sbrc	F_TableError,TableError
 	sbr	F_BlockLED,(1<<BlockLED)
+	sbrs	F_DacError,DacError
+	sbr	F_BlockLED,(1<<BlockLED)
 
 	sbrs	F_IdentifyActive,IdentifyActive
 	rjmp	No_Identify
@@ -4177,6 +4199,10 @@ No_Identify:
 
 	inc	Reg0
 	sbrc	F_OverPower,OverPower
+	rjmp	Status_Alert
+
+	inc	Reg0
+	sbrc	F_DacError,DacError
 	rjmp	Status_Alert
 
 	inc	Reg0
@@ -4375,6 +4401,12 @@ SetStatus:
 	sbrc	F_TableError,TableError		;
 	st	y+,Reg0			;
 	sbrc	F_TableError,TableError		;
+	inc	Reg1			;
+
+	ldi	Reg0,ST_DacError		; Status DacError
+	sbrc	F_DacError,DacError		;
+	st	y+,Reg0			;
+	sbrc	F_DacError,DacError		;
 	inc	Reg1			;
 
 	sts	StatusCount,Reg1
@@ -4903,6 +4935,9 @@ CalculateModes:
 ;* ------------------------------------------------------------------------
 
 	sbrc	F_TableError,TableError
+	rjmp	Modes_AllOff
+
+	sbrc	F_DacError,DacError
 	rjmp	Modes_AllOff
 
 	sbrc	F_Brownout,Brownout
@@ -8572,6 +8607,66 @@ LFMFOk:
 	ret
 
 ;* ------------------------------------------------------------------------
+;*  Function  :Search_I2S
+;*  Purpose   :
+;*  Arguments :-
+;*  Uses      :-
+;*  Returns   :Slave addresses: Slave_MCP4725_Ch1/Ch2
+;* ------------------------------------------------------------------------
+
+Search_I2S:
+	ldi	Reg0,1			;
+	sts	TWIWrite,Reg0		;
+	sts	TWIRead,Zero		;
+
+Search_DAC_Ch1:
+	ldi	Reg0,Slave_MCP4725A0_Ch1	; Get Slave Base Address
+Search_DAC_Ch1_:
+	sts	TWISlave,Reg0
+	rcall	TWI_Exe			; Execute TWI routine
+
+	lds	Reg0,TWISlave
+	lds	Reg1,TWIE_MASTER_STATUS
+	sbrs	Reg1,TWI_MASTER_RXACK_bp
+	rjmp	Set_DAC_Ch1
+
+	cpi	Reg0,Slave_MCP4725A3_Ch1	; Compare to highest address
+	breq	Search_I2S_Error
+
+	ldi	Reg1,$04
+	add	Reg0,Reg1
+	rjmp	Search_DAC_Ch1_	
+
+Set_DAC_Ch1:
+	sts	Slave_MCP4725_Ch1,Reg0
+
+Search_DAC_Ch2:
+	ldi	Reg0,Slave_MCP4725A0_Ch2	; Get Slave Base Address
+Search_DAC_Ch2_:
+	sts	TWISlave,Reg0
+	rcall	TWI_Exe			; Execute TWI routine
+
+	lds	Reg0,TWISlave
+	lds	Reg1,TWIE_MASTER_STATUS
+	sbrs	Reg1,TWI_MASTER_RXACK_bp
+	rjmp	Set_DAC_Ch2
+
+	cpi	Reg0,Slave_MCP4725A3_Ch2	; Compare to highest address
+	breq	Search_I2S_Error
+
+	ldi	Reg1,$04
+	add	Reg0,Reg1
+	rjmp	Search_DAC_Ch2_	
+
+Set_DAC_Ch2:
+	sts	Slave_MCP4725_Ch2,Reg0
+	ret
+
+Search_I2S_Error:
+	sbr	F_DacError,(1<<DacError)
+	ret
+
+;* ------------------------------------------------------------------------
 ;*  Function  :Set_DAC1/Set_DAC2
 ;*  Purpose   :
 ;*  Arguments :Reg2:Reg1= DAC data 12bit LeftAligned
@@ -8590,7 +8685,7 @@ Set_DAC1:
 Set_DAC1_:
 	sts	DAC1_H,Reg2
 	sts	DAC1_L,Reg1
-	ldi	Reg0,Slave_MCP4725_Ch1		; Get Slave Address
+	lds	Reg0,Slave_MCP4725_Ch1		; Get Slave Address
 	rjmp	Set_DAC
 
 Set_DAC2:
@@ -8604,7 +8699,7 @@ Set_DAC2:
 Set_DAC2_:
 	sts	DAC2_H,Reg2
 	sts	DAC2_L,Reg1
-	ldi	Reg0,Slave_MCP4725_Ch2		; Get Slave Address
+	lds	Reg0,Slave_MCP4725_Ch2		; Get Slave Address
 
 Set_DAC:
 	push	Reg2			; Save DAC
@@ -13136,7 +13231,7 @@ ADCTempTable:				; MoodspotIII, Rtop= 27k
 	.db	17,	80		;	119
 	.db	16,	240		;	120
 
-LFMFHF_Table:	; MoodspotIII, 150uH, 27k, 220pF/220pF/680pF, 0E27; Start at DAC=35			
+LFMFHF_Table:	; MoodspotIII, 150uH, 27k, 220pF/220pF/680pF, 0E27; Start at DAC=50			
 	.db	207,	232
 	.db	207,	232
 	.db	207,	232
