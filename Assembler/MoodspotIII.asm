@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.3 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.3_V4.2.asm
+;*  Version   :	Application V3.4 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.4_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=3
+.equ	FW_Minor=4
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -33,6 +33,8 @@
 ;#define WRGBtable_V27_1_0		; Versie 35W
 
 ;#define MeasureTWTable
+
+;#define TestPin
 
 ;* ------------------------------------------------------------------------
 ;* V1.9	Initial version 
@@ -76,24 +78,33 @@
 ;*	PWM Filtering & Refresh @100Hz
 ;*	Cap switching faster again
 ;* V3.3	Switch/BlinkTimer timing in TimerE0 restored, because of 100Hz
+;* V3.4	ProcessorType (A4/A4U) from REVID rather than from FUSEBYTE5
+;*	ELFerror from REVID/FUSEBYTE5
+;*	Processor added to Monitor Parameters
+;*	Powerup Counter added to Monitor Parameters
+;*	Reset Cause added to Monitor Parameters
+;*	Sequence Counter bug fixed
+;*	TimerInit for ParallelMode bug solved
+;*	PWM2off pin bug solved
+;*	NoData Timeout to 3sec for IZI-LED Data
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
 ;* Emitter Types MoodspotIII:
 ;*
-;* 0= 25W WRGB (LE3543RGBW37)
-;* 27= 35W WRGB (LE3543RGBW37 8W/mK PCB)
-;* 29= WD3000 (35W), Table from Flash
-;* 30= VAR2 (35W), Table from Flash
-;* 31= VAR3 (35W), Table from Flash
-;* 32= VAR4 (35W), Table from Flash
+;* 0= 25W WRGB (LE3543RGBW37)		; HW Variant 0
+;* 27= 35W WRGB (LE3543RGBW37 8W/mK PCB)	; HW Variant 1
+;* 29= WD3000 (35W), Table from Flash	; HW Variant 2
+;* 30= VAR2 (35W), Table from Flash		; HW Variant 3
+;* 31= VAR3 (35W), Table from Flash		; HW Variant 4
+;* 32= VAR4 (35W), Table from Flash		; HW Variant 5
 ;*
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
 ;* Device Modes MoodspotIII WRGB:
 ;*
-.equ	MaxModes=7
+.equ	MaxModes=7		; Max DeviceMode= M7
 ;*
 ;* Mode M1: Master RGBW Mode
 ;* Mode M2: RGBW Mode
@@ -115,9 +126,9 @@
 ;* Internal Overtemperature	5x
 ;* LED Overtemperature		6x
 ;* Overpower Limit		7x
-;* Output Short		8x
-;* Output Open		9x
-
+;* DAC Error		8x
+;* Output Short		9x
+;* Output Open		10x
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -237,6 +248,7 @@
 .equ	PowerDerate_Speed=5
 
 .equ	Data_Timeout=20		; 20= 0,4sec Timeout
+.equ	IZIData_Timeout=150		; 150= 3sec Timeout
 .equ	Switch_PushTimeOut=100		; 100= 2sec
 .equ	LED_Timeout=25		; 25= 0.5sec Timeout
 .equ	Reply_Timeout485=2		; 2ms Reply Timeout
@@ -443,6 +455,7 @@
 
 .equ	Pin_Switch=0
 .equ	PortIN_Switch=PORTR_IN
+.equ	PortTGL_Switch=PORTR_OUTTGL
 
 ;* ------------------------------------------------------------------------
 ;*  IO Expander Output Pins:
@@ -725,7 +738,7 @@
 .DEF Reg7=R8		;
 .DEF Reg8=R9		;
 .DEF Reg9=R10		;
-.DEF PIN_PWM1En_Set=R11		;
+;.DEF =R11		;
 .DEF PIN_PWM2En_Set=R12		;
 .DEF PIN_PWM3En_Set=R13		;
 .DEF PIN_PWM4En_Set=R14		;
@@ -776,6 +789,8 @@ DriverID2:	.BYTE 1		;
 DriverID1:	.BYTE 1		;
 DriverID0:	.BYTE 1		; Associated DriverID number lowest byte
 
+ProcessorType:.BYTE 1		;
+
 DataCount:	.BYTE 1
 StartByte:	.BYTE 1
 FrameSize:	.BYTE 1
@@ -785,11 +800,14 @@ Checksum:	.BYTE 1
 
 ADCprescaler:.BYTE 1
 
+ELFerror:	.BYTE 1		; If ELFerror= 0xFF wrong .elf file was used
+
 Random:	.BYTE 1
 DiscoverReplyDelay:.BYTE 1
 WithdrawDiscover:.BYTE 1
 
 DataTimeout:.BYTE 1
+DataTimeoutCounter:.BYTE 1
 LEDTimeout:	.BYTE 1
 LEDdataTimeout:.BYTE 1
 
@@ -1144,7 +1162,6 @@ PWM2_Count:	.BYTE 1
 PWM3_Count:	.BYTE 1
 PWM4_Count:	.BYTE 1
 
-PIN_PWM1En_Clr:.BYTE 1
 PIN_PWM2En_Clr:.BYTE 1
 PIN_PWM3En_Clr:.BYTE 1
 PIN_PWM4En_Clr:.BYTE 1
@@ -1275,6 +1292,10 @@ M_UpTime:	.BYTE 1			; RefID 32
 M_OnTimeCh1:.BYTE 1			; RefID 33
 M_OnTimeCh2:.BYTE 1			; RefID 34
 M_OnTime:	.BYTE 1			; RefID 35
+
+M_PowerUpCountH:.BYTE 1			; RefID 36
+M_PowerUpCountL:.BYTE 1			; RefID 37
+M_LastReset:.BYTE 1			; RefID 38
 
 ConfigArray:.BYTE 1			; Dummy
 CurrentSet:	.BYTE 1			; RefID 1
@@ -1431,7 +1452,7 @@ SRAM_END:	.BYTE 1		; Dummy byte indicating end of SRAM definitions
 
 EEPROM_Settings:.BYTE 32	; 
 EEPROM_Text:.BYTE 32		;
-EEPROM_MaxTemperatures:.BYTE 32	;
+EEPROM_Logging:.BYTE 32		;
 EEPROM_ProductionData:.BYTE 32	; Byte 0 .. 3   Serial (Little endian)
 			; Byte 4 .. 13  Batch (string, Meestal met 4 karakters, met week en jaar nummer)
 			; Byte 14       Plant (1 karakter)
@@ -1581,6 +1602,7 @@ CRC_Address:.db	high(CRC*2),low(CRC*2)
 
 Reset:	
 	wdr
+	cli
 
 	ldi	Reg0,high(RAMEND)		; Set StackPointer
 	out	CPU_SPH,Reg0		;
@@ -1604,10 +1626,23 @@ Reset:
 ;*  Get Processor Type (A4/A4U):
 ;* ------------------------------------------------------------------------
 
-WaitNVMbusy__:
-	lds	Reg0,NVM_STATUS		; Check for NVM Command complete
-	sbrc	Reg0,NVM_NVMBUSY_bp		;
-	rjmp	WaitNVMbusy__		;
+	ldi	Reg2,(1<<2)|(1<<0)		; Set uP to 32A4U
+
+	lds	Reg0,MCU_REVID
+	cpi	Reg0,4
+	brcc	SetProcessor_A4U
+	cbr	Reg2,(1<<0)			; Remove 'U'
+	sbr	F_XmegaA4,(1<<XmegaA4)	
+SetProcessor_A4U:
+
+	sbrc	F_XmegaA4,XmegaA4	
+	sbr	F_NoDAC,(1<<NoDAC)		; temp!!!! test!!!
+
+;* ------------------------------------------------------------------------
+;*  Check FUSEBYTE5 to check for correct .elf:
+;* ------------------------------------------------------------------------
+
+	call	WaitNVMbusy			; Check for NVM Command complete
 
 	sts	NVM_ADDR2,Zero		; Read FUSEBYTE5
 	sts	NVM_ADDR1,Zero		;
@@ -1616,8 +1651,6 @@ WaitNVMbusy__:
 
 	ldi	Reg0,NVM_CMD_READ_FUSES_gc
 	sts	NVM_CMD,Reg0
-
-	cli
 
 	ldi	Reg0,NVM_CMDEX_bm
 	ldi	Reg1,CCP_IOREG_gc		; Write signature to CCP
@@ -1628,14 +1661,18 @@ WaitNVMbusy__:
 	sts	NVM_CMD,Reg0		;
 
 	lds	Reg0,NVM_DATA0		; DATA0= FUSEBYTE5
-	andi	Reg0,0x07			; If FUSEBYTE5= 0xEA, Type is ATxmega32A4
-					; If FUSEBYTE5= 0xE8, Type is ATxmega32A4U
-					; BOD Levels must be 3.0V!
-	cpse	Reg0,Zero			
-	sbr	F_XmegaA4,(1<<XmegaA4)	
+	andi	Reg0,0x07			; Isolate BOD bits, BOD level must be 3V0!
 
-	sbrc	F_XmegaA4,XmegaA4	
-	sbr	F_NoDAC,(1<<NoDAC)		; temp!!!! test!!!
+	ldi	Reg1,0x02			; FUSEBYTE5 & 0x07= 0x02, Type is A4
+	sbrc	Reg2,0			; Reg2= ProcessorType, bit0= 'U'
+	clr	Reg1			; FUSEBYTE5 & 0x07= 0x00, Type is A4U
+
+	cpse	Reg0,Reg1
+	sts	ELFerror,FF
+	
+	cpse	Reg0,Reg1
+	sbr	Reg2,(1<<7)			; Set Wrong .elf bit
+	sts	ProcessorType,Reg2
 
 ;* ------------------------------------------------------------------------
 ;*  Get PCB Revision & Variant:
@@ -1809,9 +1846,43 @@ End_DeviceType:
 	call	DefaultSettings
 Settings_Ok:
 
+;* ------------------------------------------------------------------------
+;*  Check Logging in EEPROM:
+;* ------------------------------------------------------------------------
+
+	call	ReadLogging
+	tst	Reg0
+	breq	UpdateLogging
+
 	call	ReadMaxTemp			; Check & Init MaxTemp data
-	cpse	Reg0,Zero			;
-	call	DefaultMaxTemp		;
+	tst	Reg0
+	brne	CheckLoggingDefault		;
+
+	call	DefaultLogging_		;
+	rjmp	End_CheckLogging
+
+CheckLoggingDefault:
+	call	DefaultLogging		;
+	rjmp	End_CheckLogging
+
+UpdateLogging:
+	lds	Reg1,M_PowerUpCountH
+	lds	Reg0,M_PowerUpCountL
+	adiw	Reg1:Reg0,1
+	sts	M_PowerUpCountH,Reg1
+	sts	M_PowerUpCountL,Reg0
+
+	lds	Reg0,RST_STATUS
+	ldi	Reg1,0x3F
+	sts	RST_STATUS,Reg1
+
+	andi	Reg0,0x3E
+	breq	WriteLogging_
+	sts	M_LastReset,Reg0
+
+WriteLogging_:
+	call	WriteLogging		;
+End_CheckLogging:
 
 ;* ------------------------------------------------------------------------
 ;*  Check Text String in EEPROM:
@@ -1953,6 +2024,9 @@ End_LogPage:
 	ldi	Reg0,PowerUpFail_Timeout
 	sts	PowerUpFailTimeout,Reg0
 
+	ldi	Reg0,Data_Timeout
+	sts	DataTimeout,Reg0
+
 	lds	Reg0,PMIC_CTRL		; Enable Low&Mid&high Level Interrupts
 	ori	Reg0,PMIC_LOLVLEN_bm|PMIC_MEDLVLEN_bm|PMIC_HILVLEN_bm;
 	sts	PMIC_CTRL,Reg0		;
@@ -1963,6 +2037,11 @@ End_LogPage:
 	ori	Reg0,ADC_CH0START_bm		;
 	sts	ADCA_CTRLA,Reg0		;
 	
+#ifdef TestPin
+	ldi	Reg0,(1<<Pin_Switch)		; Set SWITCH as Output TEMP!!!
+	sts	PORTR_DIR,Reg0		;
+#endif
+
 Reset_WDRCount:
 	sts	WDRCount1,Zero
 	sts	WDRCount2,Zero
@@ -2039,7 +2118,7 @@ Switch_GoTestMode__:
 
 	lds	Reg1,NrOutputs
 	cp	Reg0,Reg1
-	brne	TestChannelOk_
+	brcs	TestChannelOk_
 	clr	Reg0
 TestChannelOk_:
 	sts	TestChannel,Reg0
@@ -2054,7 +2133,7 @@ SetTestModeTimeout:
 
 Switch_FactoryDefault:
 	call	DefaultSettings
-	call	DefaultMaxTemp
+	call	DefaultLogging
 	call	SetDeviceModes
 	call	CalculateMaxCurrent
 	call	Init_PWMTimers
@@ -2069,6 +2148,11 @@ End_SwitchHandler:
 	rjmp	END_CopyIZIdata
 
 	cbr	F_CopyIZIdata,(1<<CopyIZIdata)	; Clear Flag: CopyIZIdata
+
+#ifdef TestPin
+	ldi	Reg0,(1<<Pin_Switch)		; TEMP!!!
+	sts	PortTGL_Switch,Reg0		;
+#endif
 
 	sbrc	F_PCcontrol,PCcontrol
 	rjmp	END_CopyIZIdata_
@@ -3002,7 +3086,23 @@ Cmd0CLoop:
 	rjmp	Cmd0CLoop
 
 Cmd0CLoopEnd:
-	lds	Reg0,StatusByte		; Add Phantom Byte
+	lds	Reg0,ProcessorType		; Append ProcessorType to Monitor Definitions
+	st	y+,Reg0			;
+	inc	Reg3
+
+	lds	Reg0,M_PowerUpCountL
+	st	y+,Reg0
+	inc	Reg3
+
+	lds	Reg0,M_PowerUpCountH
+	st	y+,Reg0
+	inc	Reg3
+
+	lds	Reg0,M_LastReset
+	st	y+,Reg0
+	inc	Reg3
+
+	lds	Reg0,StatusByte		; Append Phantom Byte
 	st	y+,Reg0			;
 	sts	StatusByte,Zero		;
 	inc	Reg3
@@ -3014,7 +3114,7 @@ Cmd0CLoopEnd:
 	rjmp	ReplyCommandFinished
 
 Cmd0C_Old:
-	ldi	Reg0,11			; 11 Argument bytes (10+Phantom byte)
+	ldi	Reg0,15			; 15 Argument bytes (14+Phantom byte)
 	st	y+,Reg0			;
 
 	lds	Reg0,M_Vin			;
@@ -3046,6 +3146,18 @@ Cmd0C_Old:
 
 	lds	Reg0,M_PCBRevision		; Send PCB Revision
 	st	y+,Reg0			;
+
+	lds	Reg0,ProcessorType
+	st	y+,Reg0			;
+
+	lds	Reg0,M_PowerUpCountL
+	st	y+,Reg0
+
+	lds	Reg0,M_PowerUpCountH
+	st	y+,Reg0
+
+	lds	Reg0,M_LastReset
+	st	y+,Reg0
 
 	lds	Reg0,StatusByte		;
 	st	y+,Reg0			;
@@ -3143,7 +3255,7 @@ Cmd12:
 
 	rcall	SendIZIReplyAndWait		; Send and wait for IZI-Reply to be transmitted
 	call	DefaultSettings
-	call	DefaultMaxTemp
+	call	DefaultLogging
 	call	SetDeviceModes
 	call	CalculateMaxCurrent
 	call	Init_PWMTimers
@@ -3483,7 +3595,7 @@ NoIntMax:
 	sts	M_MaxLedTemp,Reg3
 NoLedMax:
 
-	call	WriteMaxTemp
+	call	WriteLogging
 End_WriteMaxTemps:
 
 ;* ------------------------------------------------------------------------
@@ -4414,12 +4526,12 @@ End_LEDdataTimeout:
 END_DataTest_:
 	rjmp	END_DataTest
 
-	lds	Reg0,DataTimeout
+	lds	Reg0,DataTimeoutCounter
 	tst	Reg0
 	breq	DoDataFail	
 	
 	dec	Reg0
-	sts	DataTimeout,Reg0
+	sts	DataTimeoutCounter,Reg0
 	brne	END_DataTest_
 
 DoDataFail:
@@ -4430,6 +4542,9 @@ DoDataFail:
 	dec	Reg0
 	sts	FailCount,Reg0
 End_FailCount:
+
+	ldi	Reg0,Data_Timeout
+	sts	DataTimeout,Reg0
 
 	lds	Reg0,IOExp_OutReg1
 	andi	Reg0,~(1<<Pin_DMX_DE)
@@ -4578,8 +4693,8 @@ ResetLockbaud:
 	rcall	SetLockbaudTimeout		;
 
 ResetTimeout:
-	ldi	Reg0,Data_Timeout		; Reset Timeout Counter
-	sts	DataTimeout,Reg0		;
+	lds	Reg0,DataTimeout		; Reset Timeout Counter
+	sts	DataTimeoutCounter,Reg0		;
 END_DataTest:
 
 ;* ------------------------------------------------------------------------
@@ -4785,9 +4900,9 @@ Status_NoDataFail:
 	sbrc	F_PCcontrol,PCcontrol
 	rjmp	Status_NoDataFail_
 
-	sbrs	F_LEDdata,LEDdata
-	rcall	Blink_GreenDatafail
-;	sbrc	F_LEDdata,LEDdata			; No green blinking for Moodspot
+;	sbrs	F_LEDdata,LEDdata			; No green blinking for Moodspot
+;	rcall	Blink_GreenDatafail			;
+;	sbrc	F_LEDdata,LEDdata			;
 ;	rcall	Blink_GreenSlow			;
 
 Status_NoDataFail_:
@@ -4880,6 +4995,13 @@ SetComQuality:
 	sbrc	F_DacError,DacError		;
 	st	y+,Reg0			;
 	sbrc	F_DacError,DacError		;
+	inc	Reg1			;
+
+	ldi	Reg0,ST_ELFError		; Status ELF Error
+	lds	Reg1,ELFerror		;
+	cpse	Reg1,Zero			;
+	st	y+,Reg0			;
+	cpse	Reg1,Zero			;
 	inc	Reg1			;
 
 	sts	StatusCount,Reg1
@@ -5631,7 +5753,7 @@ Mode_M1:
 
 	cp	Reg2,Zero
 	cpc	Reg3,FF
-	breq	Mode_M1__
+	breq	Mode_M1_
 
 Mode_M1_Fail:
 	clr	Reg1			; If Reg1= 0, FailMode= Off
@@ -5680,7 +5802,7 @@ Mode_M1_Ok3:				;
 Mode_M1_Ok4:				;
 
 	tst	Reg1			; If Reg1= 0, FailMode= Off
-	breq	Mode_M1__			;
+	breq	Mode_M1_			;
 
 Mode_M1_FailMax_:
 	cp	Reg4,Reg2			; DMX1 (Master) to max
@@ -5700,21 +5822,21 @@ Mode_M1_FailMaxCh1:
 	brcc	Mode_M1_Ok6			;
 	mov	Reg5,Reg2			;
 Mode_M1_Ok6:				;
-	rjmp	Mode_M1__			;
+	rjmp	Mode_M1_			;
 
 Mode_M1_FailMaxCh2:
 	cp	Reg6,Reg2			; DMX3 to max
 	brcc	Mode_M1_Ok7			;
 	mov	Reg6,Reg2			;
 Mode_M1_Ok7:				;
-	rjmp	Mode_M1__			;
+	rjmp	Mode_M1_			;
 
 Mode_M1_FailMaxCh3:
 	cp	Reg7,Reg2			; DMX4 to max
 	brcc	Mode_M1_Ok8			;
 	mov	Reg7,Reg2			;
 Mode_M1_Ok8:				;
-	rjmp	Mode_M1__			;
+	rjmp	Mode_M1_			;
 
 Mode_M1_FailMaxCh4:
 	cp	Reg8,Reg2			; DMX5 to max
@@ -5723,7 +5845,7 @@ Mode_M1_FailMaxCh4:
 Mode_M1_Ok9:				;
 
 
-Mode_M1__:
+Mode_M1_:
 	mov	R1,Reg5
 	mov	R0,Reg5
 	cpse	Reg4,FF
@@ -8194,6 +8316,7 @@ Ch2_EndSetComp:
 ;*  Channel3 Set DAC:
 ;* ------------------------------------------------------------------------
 
+Channel3SetDAC:
 	lds	Reg2,Ch3_DimH		; Get PWM value
 	lds	Reg1,Ch3_DimL		; 
 
@@ -8308,6 +8431,7 @@ Ch3_EndSetComp:
 ;*  Channel4 Set DAC:
 ;* ------------------------------------------------------------------------
 
+Channel4SetDAC:
 	lds	Reg2,Ch4_DimH		; Get PWM value
 	lds	Reg1,Ch4_DimL		; 
 
@@ -8885,7 +9009,7 @@ Ch2_PWMOff:
 	sts	PIN_PWM2En_Clr,Reg1		;
 
 	ldi	Reg1,(1<<PIN_PWM2)		; Pin PWM high
-	sts	PortSET_PWM3,Reg1		;
+	sts	PortSET_PWM2,Reg1		;
 
 	rjmp	Ch2_SetPWM
 	
@@ -10480,6 +10604,18 @@ Init_TimerC1:				; TimerC1 is used for PWM2
 	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency2))
 	sbrc	F_NoDAC,NoDAC
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency2))
+
+	sbrs	F_Parallel,Parallel
+	rjmp	Init_TimerC1_
+
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency1)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency1));
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency1))
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency1))
+
+Init_TimerC1_:
 	sts	TCC1_PERBUF,Reg0		;
 	sts	TCC1_PERBUF+1,Reg1		;
 	sts	TCC1_PER,Reg0		;
@@ -10599,6 +10735,22 @@ Init_TimerC0:				; TimerC0 is used for PWM4
 	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency4))
 	sbrc	F_NoDAC,NoDAC
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency4))
+
+	sbrs	F_Parallel,Parallel
+	rjmp	Init_TimerC0_
+
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency3)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency3));
+	sbrc	F_XmegaA4,XmegaA4
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency3));
+	sbrc	F_XmegaA4,XmegaA4
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency3));
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency3))
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency3))
+
+Init_TimerC0_:
 	sts	TCC0_PERBUF,Reg0		;
 	sts	TCC0_PERBUF+1,Reg1		;
 	sts	TCC0_PER,Reg0		;
@@ -11675,8 +11827,8 @@ WriteTextLoop:
 ;* ------------------------------------------------------------------------
 
 ReadMaxTemp:
-	ldi	zh,high(EEPROM_MaxTemperatures)
-	ldi	zl,low(EEPROM_MaxTemperatures)
+	ldi	zh,high(EEPROM_Logging)
+	ldi	zl,low(EEPROM_Logging)
 
 	ldi	Reg0,Ok
 	ser	Reg2			; Init Checksum
@@ -11696,30 +11848,89 @@ ReadMaxTemp:
 	ret
 
 ;* ------------------------------------------------------------------------
-;*  Function  :DefaultMaxTemp/WriteMaxTemp
-;*  Purpose   :Write MaxLEDtemp to EEPROM
+;*  Function  :ReadLogging
+;*  Purpose   :Read Logging from EEPROM
 ;*  Arguments :-
 ;*  Uses      :Reg0,Reg1,Reg2
 ;*  Returns   :-
 ;* ------------------------------------------------------------------------
 
-DefaultMaxTemp:
+ReadLogging:
+	ldi	zh,high(EEPROM_Logging)
+	ldi	zl,low(EEPROM_Logging)
+
+	ldi	Reg0,Ok
+	ser	Reg2			; Init Checksum
+
+	ld	Reg1,z+			; get data
+	sub	Reg2,Reg1			; Subtract from Checksum 
+	sts	M_MaxIntTemp,Reg1		; Store data
+
+	ld	Reg1,z+			; get data
+	sub	Reg2,Reg1			; Subtract from Checksum 
+	sts	M_MaxLedTemp,Reg1		; Store data
+
+	ld	Reg1,z+			; get data
+	sub	Reg2,Reg1			; Subtract from Checksum 
+	sts	M_PowerUpCountH,Reg1		; Store data
+
+	ld	Reg1,z+			; get data
+	sub	Reg2,Reg1			; Subtract from Checksum 
+	sts	M_PowerUpCountL,Reg1		; Store data
+
+	ld	Reg1,z+			; get data
+	sub	Reg2,Reg1			; Subtract from Checksum 
+	sts	M_LastReset,Reg1		; Store data
+
+	ld	Reg1,z			; get data
+	cpse	Reg2,Reg1			; Compare checksum
+	ldi	Reg0,nOk	
+
+	ret
+
+;* ------------------------------------------------------------------------
+;*  Function  :DefaultLogging/WriteLogging
+;*  Purpose   :Write Logging to EEPROM
+;*  Arguments :-
+;*  Uses      :Reg0,Reg1,Reg2
+;*  Returns   :-
+;* ------------------------------------------------------------------------
+
+DefaultLogging:
 	sts	M_MaxIntTemp,Zero
 	sts	M_MaxLedTemp,Zero
 
-WriteMaxTemp:
+DefaultLogging_:
+	ldi	Reg0,1
+	sts	M_PowerUpCountH,Zero
+	sts	M_PowerUpCountL,reg0
+	sts	M_LastReset,Zero
+
+WriteLogging:
 	rcall	WaitNVMbusy
 
 	ser	Reg2			; Init Checksum
 
-	ldi	zh,high(EEPROM_MaxTemperatures)
-	ldi	zl,low(EEPROM_MaxTemperatures)
+	ldi	zh,high(EEPROM_Logging)
+	ldi	zl,low(EEPROM_Logging)
 
 	lds	Reg0,M_MaxIntTemp		; Get data
 	sub	Reg2,Reg0			; Subtract from Checksum
 	rcall	WriteEEPROMByte		; Store data
 
 	lds	Reg0,M_MaxLedTemp		; Get data
+	sub	Reg2,Reg0			; Subtract from Checksum
+	rcall	WriteEEPROMByte		; Store data
+
+	lds	Reg0,M_PowerUpCountH		; Get data
+	sub	Reg2,Reg0			; Subtract from Checksum
+	rcall	WriteEEPROMByte		; Store data
+
+	lds	Reg0,M_PowerUpCountL		; Get data
+	sub	Reg2,Reg0			; Subtract from Checksum
+	rcall	WriteEEPROMByte		; Store data
+
+	lds	Reg0,M_LastReset		; Get data
 	sub	Reg2,Reg0			; Subtract from Checksum
 	rcall	WriteEEPROMByte		; Store data
 
@@ -12639,7 +12850,8 @@ TimerE0_10ms:
 ;* ------------------------------------------------------------------------
 ;*  Check Switch:
 ;* ------------------------------------------------------------------------
-	
+
+#ifndef TestPin
 	lds	Reg0,PortIN_Switch
 	sbrc	Reg0,Pin_Switch
 	rjmp	SwitchOpen
@@ -12656,6 +12868,7 @@ SwitchOpen:
 	cbr	F_SwitchPushed,(1<<SwitchPushed)
 	cbr	F_SwitchDebounce,(1<<SwitchDebounce)
 End_CheckSwitch:
+#endif
 	rjmp	END_TimerE0
 
 ;* ------------------------------------------------------------------------
@@ -12878,16 +13091,21 @@ USART_IZI_Error_:
 
 USART_IZI_CopyLEDData_:
 	sbr	F_CopyIZIdata,(1<<CopyIZIdata)	; Set Flag: CopyIZIdata
+	ldi	Reg0,IZIData_Timeout
 	rjmp	USART_IZI_SequenceCount
 
 USART_IZI_CopyIZIDMX:
 	sbr	F_DecodeIZIDMXdata,(1<<DecodeIZIDMXdata); Set Flag: DecodeIZIDMXdata
+	ldi	Reg0,Data_Timeout
 	rjmp	USART_IZI_SequenceCount
 
 USART_IZI_CopyCommand:
 	sbr	F_IZICommand,(1<<IZICommand)	; Set Flag: CopyIZIcommand
+	ldi	Reg0,Data_Timeout
 
 USART_IZI_SequenceCount:
+	sts	DataTimeout,Reg0
+
 	lds	Reg2,RXBuffer		; Get SequenceID
 	lds	Reg0,SequenceCount_
 	lds	Reg1,LastSequenceID
@@ -12896,10 +13114,6 @@ USART_IZI_SequenceCount:
 	cp	Reg1,Reg2			; Check RollOver
 	breq	End_SequenceCheck		; Ignore Retries
 	brcc	ResetSequenceCount
-
-	inc	Reg1
-	cp	Reg1,Reg2
-	brne	End_SequenceCheck
 
 	inc	Reg0
 	sts	SequenceCount_,Reg0
@@ -13596,10 +13810,10 @@ PWM1_Freq:
 	andi	Reg0,0x0F
 	brne	PWM1_SetPWM
 
-	sbrs	F_EnableMF1,EnableMF1		;
+	sbrs	F_EnableMF1,EnableMF1
 	rjmp	PWM1_FreqHigh
 
-	sbrs	F_EnableLF1,EnableLF1		;
+	sbrs	F_EnableLF1,EnableLF1
 	rjmp	PWM1_FreqMid
 
 PWM1_FreqLow:
