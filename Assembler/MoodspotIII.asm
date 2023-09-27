@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.0 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.0_V4.2.asm
+;*  Version   :	Application V3.1 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.1_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=0
+.equ	FW_Minor=1
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -61,6 +61,16 @@
 ;*	Table from Flash possible
 ;*	WD3000 EmmiterTable added (From Flash)
 ;*	ToDo: Output only for TW?????
+;* V3.1	Ch2/3/4 LM3409 EN signals on GPIO Outputs
+;*	ATxmegaA4/ATxmegaA4U detection
+;*	No DAC outputs for ATxmegaA4
+;*	All Channels start at 2kHz PWM for ATxmegaA4
+;*	PWM frequencies differ for all channels
+;*	Cap switching faster
+;*	Temperature Correction bug solved
+;*	Low output PWM correction on all channels for XmegaA4
+;*	Mode M5 DMXfail bug solved
+;*	PWM4_Count bug solved
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -198,8 +208,18 @@
 .equ	VOverVoltage=52
 .equ	VOverVoltageHyst=1
 
-.equ	PWM_MaxFrequency=22000		; Maximum PWM Frequency
-.equ	PWM_MinFrequency=3400		; Minimum PWM Frequency (min 2000)
+.equ	PWM_HighFrequency1=22000	; High PWM Frequency
+.equ	PWM_HighFrequency2=22100	; High PWM Frequenc
+.equ	PWM_HighFrequency3=22200	; High PWM Frequenc
+.equ	PWM_HighFrequency4=22300	; High PWM Frequenc
+.equ	PWM_LowFrequency1=3400		; Low PWM Frequency (min 2000)
+.equ	PWM_LowFrequency2=3420		; Low PWM Frequency (min 2000)
+.equ	PWM_LowFrequency3=3440		; Low PWM Frequency (min 2000)
+.equ	PWM_LowFrequency4=3460		; Low PWM Frequency (min 2000)
+.equ	PWM_MinFrequency1=2000		; Low PWM Frequency used in NoDAC mode
+.equ	PWM_MinFrequency2=2020		; Low PWM Frequency used in NoDAC mode
+.equ	PWM_MinFrequency3=2040		; Low PWM Frequency used in NoDAC mode
+.equ	PWM_MinFrequency4=2060		; Low PWM Frequency used in NoDAC mode
 
 .equ	Core_Clock=30000000
 .equ	PWM_ClockHiRes=Core_Clock*4
@@ -289,51 +309,51 @@
 .equ	PortSET_PWM4=PORTC_OUTSET
 .equ	PortCLR_PWM4=PORTC_OUTCLR
 
-.equ	Pin_FRQ4_0_=1			; For PCB < 21010603
-.equ	PortSET_FRQ4_0_=PORTC_OUTSET		;
-.equ	PortCLR_FRQ4_0_=PORTC_OUTCLR		;
-.equ	PortDIRSET_FRQ4_0_=PORTC_DIRSET		;
+.equ	Pin_FRQ4_0a=1			; For PCB < 21010603
+.equ	PortSET_FRQ4_0a=PORTC_OUTSET		;
+.equ	PortCLR_FRQ4_0a=PORTC_OUTCLR		;
+.equ	PortDIRSET_FRQ4_0a=PORTC_DIRSET		;
 
-.equ	PIN_PWM4_EN=1			; For PCB >= 21010603
-.equ	PortSET_PWM4_EN=PORTC_OUTSET		;
-.equ	PortCLR_PWM4_EN=PORTC_OUTCLR		;
-.equ	PortDIRSET_PWM4_EN=PORTC_DIRSET		;
+.equ	PIN_PWM4_ENb=1			; For PCB >= 21010603
+.equ	PortSET_PWM4_ENb=PORTC_OUTSET		;
+.equ	PortCLR_PWM4_ENb=PORTC_OUTCLR		;
+.equ	PortDIRSET_PWM4_ENb=PORTC_DIRSET		;
 
-.equ	Pin_FRQ4_1_=2			; For PCB < 21010603
-.equ	PortSET_FRQ4_1_=PORTC_OUTSET		;
-.equ	PortCLR_FRQ4_1_=PORTC_OUTCLR		;
-.equ	PortDIRSET_FRQ4_1_=PORTC_DIRSET		;
+.equ	Pin_FRQ4_1a=2			; For PCB < 21010603
+.equ	PortSET_FRQ4_1a=PORTC_OUTSET		;
+.equ	PortCLR_FRQ4_1a=PORTC_OUTCLR		;
+.equ	PortDIRSET_FRQ4_1a=PORTC_DIRSET		;
 
-.equ	PortSET_Caps4_=PORTC_OUTSET
-.equ	PortCLR_Caps4_=PORTC_OUTCLR
+.equ	PortSET_Caps4a=PORTC_OUTSET
+.equ	PortCLR_Caps4a=PORTC_OUTCLR
 
-.equ	Pin_FRQ1_0=2			; For PCB >= 21010603
-.equ	PortSET_FRQ1_0=PORTC_OUTSET		;
-.equ	PortCLR_FRQ1_0=PORTC_OUTCLR		;
+.equ	Pin_FRQ1_0b=2			; For PCB >= 21010603
+.equ	PortSET_FRQ1_0b=PORTC_OUTSET		;
+.equ	PortCLR_FRQ1_0b=PORTC_OUTCLR		;
 
-.equ	Pin_FRQ1_0_=3			; For PCB < 21010603
-.equ	PortSET_FRQ1_0_=PORTC_OUTSET		;
-.equ	PortCLR_FRQ1_0_=PORTC_OUTCLR		;
+.equ	Pin_FRQ1_0a=3			; For PCB < 21010603
+.equ	PortSET_FRQ1_0a=PORTC_OUTSET		;
+.equ	PortCLR_FRQ1_0a=PORTC_OUTCLR		;
 
-.equ	Pin_FRQ1_1=3			; For PCB >= 21010603
-.equ	PortSET_FRQ1_1=PORTC_OUTSET		;
-.equ	PortCLR_FRQ1_1=PORTC_OUTCLR		;
+.equ	Pin_FRQ1_1b=3			; For PCB >= 21010603
+.equ	PortSET_FRQ1_1b=PORTC_OUTSET		;
+.equ	PortCLR_FRQ1_1b=PORTC_OUTCLR		;
 
 .equ	PIN_PWM2=4
 .equ	PortSET_PWM2=PORTC_OUTSET
 .equ	PortCLR_PWM2=PORTC_OUTCLR
 
-.equ	Pin_FRQ1_1_=5			; For PCB < 21010603
-.equ	PortSET_FRQ1_1_=PORTC_OUTSET		;
-.equ	PortCLR_FRQ1_1_=PORTC_OUTCLR		;
+.equ	Pin_FRQ1_1a=5			; For PCB < 21010603
+.equ	PortSET_FRQ1_1a=PORTC_OUTSET		;
+.equ	PortCLR_FRQ1_1a=PORTC_OUTCLR		;
 
 .equ	PortSET_Caps1=PORTC_OUTSET
 .equ	PortCLR_Caps1=PORTC_OUTCLR
 
-.equ	PIN_PWM2_EN=5			; For PCB >= 21010603
-.equ	PortSET_PWM2_EN=PORTC_OUTSET		;
-.equ	PortCLR_PWM2_EN=PORTC_OUTCLR		;
-.equ	PortDIRSET_PWM2_EN=PORTC_DIRSET		;
+.equ	PIN_PWM2_ENb=5			; For PCB >= 21010603
+.equ	PortSET_PWM2_ENb=PORTC_OUTSET		;
+.equ	PortCLR_PWM2_ENb=PORTC_OUTCLR		;
+.equ	PortDIRSET_PWM2_ENb=PORTC_DIRSET		;
 
 .equ	Pin_FRQ2_0=6
 .equ	PortSET_FRQ2_0=PORTC_OUTSET
@@ -369,38 +389,35 @@
 .equ	PortSET_PWM3=PORTD_OUTSET
 .equ	PortCLR_PWM3=PORTD_OUTCLR
 
-.equ	PIN_PWM2_EN_=5			; For PCB < 21010603
-.equ	PortSET_PWM2_EN_=PORTD_OUTSET		;
-.equ	PortCLR_PWM2_EN_=PORTD_OUTCLR		;
-.equ	PortDIRSET_PWM2_EN_=PORTD_DIRSET		;
+.equ	PIN_PWM2_ENa=5			; For PCB < 21010603
+.equ	PortSET_PWM2_ENa=PORTD_OUTSET		;
+.equ	PortCLR_PWM2_ENa=PORTD_OUTCLR		;
+.equ	PortDIRSET_PWM2_ENa=PORTD_DIRSET		;
 
-.equ	PIN_PWM3_EN=5			; For PCB >= 21010603
+.equ	PIN_PWM3_ENb=5			; For PCB >= 21010603
 .equ	PortSET_PWM3_EN=PORTD_OUTSET		;
 .equ	PortCLR_PWM3_EN=PORTD_OUTCLR		;
 .equ	PortDIRSET_PWM3_EN=PORTD_DIRSET		;
 
-.equ	PIN_PWM4_EN_=6			; For PCB < 21010603
-.equ	PortSET_PWM4_EN_=PORTD_OUTSET		;
-.equ	PortCLR_PWM4_EN_=PORTD_OUTCLR		;
-.equ	PortDIRSET_PWM4_EN_=PORTD_DIRSET		;
+.equ	PIN_PWM4_ENa=6			; For PCB < 21010603
+.equ	PortSET_PWM4_ENa=PORTD_OUTSET		;
+.equ	PortCLR_PWM4_ENa=PORTD_OUTCLR		;
+.equ	PortDIRSET_PWM4_ENa=PORTD_DIRSET		;
 
-.equ	Pin_FRQ4_0=6			; For PCB >= 21010603
-.equ	PortSET_FRQ4_0=PORTD_OUTSET		;
-.equ	PortCLR_FRQ4_0=PORTD_OUTCLR		;
-.equ	PortDIRSET_FRQ4_0=PORTD_DIRSET		;
+.equ	Pin_FRQ4_0b=6			; For PCB >= 21010603
+.equ	PortSET_FRQ4_0b=PORTD_OUTSET		;
+.equ	PortCLR_FRQ4_0b=PORTD_OUTCLR		;
+.equ	PortDIRSET_FRQ4_0b=PORTD_DIRSET		;
 
-.equ	PIN_PWM3_EN_=7			; For PCB < 21010603
-.equ	PortSET_PWM3_EN_=PORTD_OUTSET		;
-.equ	PortCLR_PWM3_EN_=PORTD_OUTCLR		;
-.equ	PortDIRSET_PWM3_EN_=PORTD_DIRSET		;
+.equ	PIN_PWM3_ENa=7			; For PCB < 21010603
 
-.equ	Pin_FRQ4_1=7			; For PCB >= 21010603
-.equ	PortSET_FRQ4_1=PORTD_OUTSET		;
-.equ	PortCLR_FRQ4_1=PORTD_OUTCLR		;
-.equ	PortDIRSET_FRQ4_1=PORTD_DIRSET		;
+.equ	Pin_FRQ4_1b=7			; For PCB >= 21010603
+.equ	PortSET_FRQ4_1b=PORTD_OUTSET		;
+.equ	PortCLR_FRQ4_1b=PORTD_OUTCLR		;
+.equ	PortDIRSET_FRQ4_1b=PORTD_DIRSET		;
 
-.equ	PortSET_Caps4=PORTD_OUTSET
-.equ	PortCLR_Caps4=PORTD_OUTCLR
+.equ	PortSET_Caps4b=PORTD_OUTSET
+.equ	PortCLR_Caps4b=PORTD_OUTCLR
 
 ; Port E:
 .equ	PIN_TXON=2
@@ -614,6 +631,11 @@
 .def	F_Parallel=R22
 .equ	Parallel=5
 
+.def	F_XmegaA4=R22
+.equ	XmegaA4=6
+
+.def	F_NoDAC=R22
+.equ	NoDAC=7
 
 ;* ------------------------------------------------------------------------
 ;*  Timer Equates:
@@ -621,15 +643,9 @@
 
 .equ	Ch1_CC_bm=TC0_CCAEN_bm
 .equ	Ch1EN_CC_bm=TC0_CCBEN_bm
-
 .equ	Ch2_CC_bm=TC1_CCAEN_bm
-.equ	Ch2EN_CC_bm=TC1_CCBEN_bm
-
 .equ	Ch3_CC_bm=TC1_CCAEN_bm
-.equ	Ch3EN_CC_bm=TC1_CCBEN_bm
-
 .equ	Ch4_CC_bm=TC0_CCAEN_bm
-.equ	Ch4EN_CC_bm=TC0_CCBEN_bm
 
 ;* ------------------------------------------------------------------------
 ;*  ADC Channels:
@@ -704,10 +720,10 @@
 .DEF Reg7=R8		;
 .DEF Reg8=R9		;
 .DEF Reg9=R10		;
-.DEF PIN_PWM2En_Set=R11		;
-.DEF PIN_PWM3En_Set=R12		;
-.DEF PIN_PWM4En_Set=R13		;
-.DEF PIN_PWM4En_Clr=R14		;
+.DEF PIN_PWM1En_Set=R11		;
+.DEF PIN_PWM2En_Set=R12		;
+.DEF PIN_PWM3En_Set=R13		;
+.DEF PIN_PWM4En_Set=R14		;
 .DEF TmpSREG=R15		;
 
 .DEF Flags1=R16		;
@@ -896,6 +912,11 @@ Vch3CalcL:	.BYTE 1
 
 Vch4CalcH:	.BYTE 1
 Vch4CalcL:	.BYTE 1
+
+Ch1_DACL:	.BYTE 1
+Ch2_DACL:	.BYTE 1
+Ch3_DACL:	.BYTE 1
+Ch4_DACL:	.BYTE 1
 
 SetOutputOpenCount1:.BYTE 1
 SetOutputOpenCount0:.BYTE 1
@@ -1116,8 +1137,10 @@ PWM2_Count:	.BYTE 1
 PWM3_Count:	.BYTE 1
 PWM4_Count:	.BYTE 1
 
+PIN_PWM1En_Clr:.BYTE 1
 PIN_PWM2En_Clr:.BYTE 1
 PIN_PWM3En_Clr:.BYTE 1
+PIN_PWM4En_Clr:.BYTE 1
 
 FailCount:	.BYTE 1
 
@@ -1402,7 +1425,10 @@ SRAM_END:	.BYTE 1		; Dummy byte indicating end of SRAM definitions
 EEPROM_Settings:.BYTE 32	; 
 EEPROM_Text:.BYTE 32		;
 EEPROM_MaxTemperatures:.BYTE 32	;
-EEPROM_ProductionData:.BYTE 32	;
+EEPROM_ProductionData:.BYTE 32	; Byte 0 .. 3   Serial (Little endian)
+			; Byte 4 .. 13  Batch (string, Meestal met 4 karakters, met week en jaar nummer)
+			; Byte 14       Plant (1 karakter)
+			; Byte 15       Checksum
 EEPROM_Spare1:.BYTE 32		;
 EEPROM_Spare2:.BYTE 32		;
 EEPROM_Spare3:.BYTE 32		;
@@ -1447,7 +1473,7 @@ EEPROM_Log:.BYTE 32*24		;
 .ORG 0x001E	jmp	No_Int	; TCC0_ERR		Timer/counter 0 on port C Error interrupt
 .ORG 0x0020	jmp	No_Int	; TCC0_CCA		Timer/counter 0 on port C Compare A interrupt
 .ORG 0x0022	jmp	TimerC0_CCB	; TCC0_CCB		Timer/counter 0 on port C Compare B interrupt
-.ORG 0x0024	jmp	TimerC0_CCC	; TCC0_CCC		Timer/counter 0 on port C Compare C interrupt
+.ORG 0x0024	jmp	No_Int	; TCC0_CCC		Timer/counter 0 on port C Compare C interrupt
 .ORG 0x0026	jmp	No_Int	; TCC0_CCD		Timer/counter 0 on port C Compare D interrupt
 
 .ORG 0x0028	jmp	TimerC1_OVF	; TCC1_OVF		Timer/counter 1 on port C Overflow interrupt
@@ -1557,12 +1583,52 @@ Reset:
 	call	ClearRegisters		; Clear all Registers
 	dec	FF			; Set FF to 0xFF
 
+	ldi	Reg0,NVM_EEMAPEN_bm		; Map EEPROM in data memory
+	sts	NVM_CTRLB,Reg0		;
+
 	call	ClearSRAM			; Clear entire SRAM
 	sbr	F_StartUp,(1<<StartUp)		; Set flag: StartUp
 	sbr	F_BrownOut,(1<<BrownOut)	; Set Flag: BrownOut
 	sbr	F_OverVoltage,(1<<OverVoltage)	; Set Flag: OverVoltage
 
 	call	InitIO_I2C			; Init IO I2C Pins only
+
+;* ------------------------------------------------------------------------
+;*  Get Processor Type (A4/A4U):
+;* ------------------------------------------------------------------------
+
+WaitNVMbusy__:
+	lds	Reg0,NVM_STATUS		; Check for NVM Command complete
+	sbrc	Reg0,NVM_NVMBUSY_bp		;
+	rjmp	WaitNVMbusy__		;
+
+	sts	NVM_ADDR2,Zero		; Read FUSEBYTE5
+	sts	NVM_ADDR1,Zero		;
+	ldi	Reg0,FUSE_FUSEBYTE5		;
+	sts	NVM_ADDR0,Reg0		;
+
+	ldi	Reg0,NVM_CMD_READ_FUSES_gc
+	sts	NVM_CMD,Reg0
+
+	cli
+
+	ldi	Reg0,NVM_CMDEX_bm
+	ldi	Reg1,CCP_IOREG_gc		; Write signature to CCP
+	out	CPU_CCP,Reg1		;
+	sts	NVM_CTRLA,Reg0
+
+	ldi	Reg0,NVM_CMD_NO_OPERATION_gc	; Clear NVM Command
+	sts	NVM_CMD,Reg0		;
+
+	lds	Reg0,NVM_DATA0		; DATA0= FUSEBYTE5
+	andi	Reg0,0x07			; If FUSEBYTE5= 0xEA, Type is ATxmega32A4
+					; If FUSEBYTE5= 0xE8, Type is ATxmega32A4U
+					; BOD Levels must be 3.0V!
+	cpse	Reg0,Zero			
+	sbr	F_XmegaA4,(1<<XmegaA4)	
+
+	sbrc	F_XmegaA4,XmegaA4	
+	sbr	F_NoDAC,(1<<NoDAC)		; temp!!!! test!!!
 
 ;* ------------------------------------------------------------------------
 ;*  Get PCB Revision & Variant:
@@ -1580,7 +1646,7 @@ Reset:
 	swap	Reg0
 	andi	Reg0,0x0F
 	inc	Reg0
-	cpi	Reg0,4			; PCB Rev6 was erroneously Rev4..
+	cpi	Reg0,4			; PCB Rev6 is erroneously Rev4..
 	brne	Store_PCBRevision		;
 	ldi	Reg0,6			;
 Store_PCBRevision:				;
@@ -1712,9 +1778,6 @@ End_DeviceType:
 ;*  Get DeviceID:
 ;* ------------------------------------------------------------------------
 
-	ldi	Reg0,NVM_EEMAPEN_bm		; Map EEPROM in data memory
-	sts	NVM_CTRLB,Reg0		;
-
 	ldi	zh,high(EEPROM_ProductionData)	; Load start EEPROM Address
 	ldi	zl,low(EEPROM_ProductionData)	;
 
@@ -1815,13 +1878,13 @@ End_LogPage:
 ;*  Set Buck Capacitor Constants:
 ;* ------------------------------------------------------------------------
 
-	ldi	zh,high(BuckCapPins*2)
-	ldi	zl,low(BuckCapPins*2)
+	ldi	zh,high(BuckCapPinsb*2)
+	ldi	zl,low(BuckCapPinsb*2)
 
 	sbrs	F_PCB_V03,PCB_V03
-	ldi	zh,high(BuckCapPins_*2)
+	ldi	zh,high(BuckCapPinsa*2)
 	sbrs	F_PCB_V03,PCB_V03
-	ldi	zl,low(BuckCapPins_*2)
+	ldi	zl,low(BuckCapPinsa*2)
 		
 	ldi	yh,high(PWM1_FreqCapsOnHF)
 	ldi	yl,low(PWM1_FreqCapsOnHF)
@@ -1842,11 +1905,20 @@ End_LogPage:
 
 	sts	DataFailMax,FF
 
-	clr	Reg2			; Set external DACs to 0V
+	clr	Reg2			; Init external DACs
 	clr	Reg1			;
+	sbrc	F_NoDAC,NoDAC		;
+	ser	Reg2			;
+	sbrc	F_NoDAC,NoDAC		;
+	ser	Reg1			;
 	call	Set_DAC1_			;
+					;
 	clr	Reg2			;
 	clr	Reg1			;
+	sbrc	F_NoDAC,NoDAC		;
+	ser	Reg2			;
+	sbrc	F_NoDAC,NoDAC		;
+	ser	Reg1			;
 	call	Set_DAC2_			;
 
 	ldi	Reg0,0x01
@@ -2467,22 +2539,26 @@ Do_FWUpdate:
 	sbrs	F_PCB_V03,PCB_V03
 	rjmp	OutputsOff
 
-	ldi	Reg0,(1<<PIN_PWM2_EN)		; Outputs Off PCB >= V03
-	sts	PortCLR_PWM2_EN,Reg0		;
-	ldi	Reg0,(1<<PIN_PWM3_EN)		;
+	ldi	Reg0,(1<<PIN_PWM1_EN)		; Outputs Off PCB >= V03
+	sts	PortCLR_PWM1_EN,Reg0		;
+	ldi	Reg0,(1<<PIN_PWM2_ENb)		;
+	sts	PortCLR_PWM2_ENb,Reg0		;
+	ldi	Reg0,(1<<PIN_PWM3_ENb)		;
 	sts	PortCLR_PWM3_EN,Reg0		;
-	ldi	Reg0,(1<<PIN_PWM4_EN)		;
-	sts	PortCLR_PWM4_EN,Reg0		;
+	ldi	Reg0,(1<<PIN_PWM4_ENb)		;
+	sts	PortCLR_PWM4_ENb,Reg0		;
 
 	rjmp	Do_FWUpdate_
 
 OutputsOff:
-	ldi	Reg0,(1<<PIN_PWM2_EN_)		; Outputs Off PCB < V03
-	sts	PortCLR_PWM2_EN_,Reg0		;
-	ldi	Reg0,(1<<PIN_PWM3_EN_)		;
-	sts	PortCLR_PWM3_EN_,Reg0		;
-	ldi	Reg0,(1<<PIN_PWM4_EN_)		;
-	sts	PortCLR_PWM4_EN_,Reg0		;
+	ldi	Reg0,(1<<PIN_PWM1_EN)		; Outputs Off PCB < V03
+	sts	PortCLR_PWM1_EN,Reg0		;
+	ldi	Reg0,(1<<PIN_PWM2_ENa)		;
+	sts	PortCLR_PWM2_ENa,Reg0		;
+	ldi	Reg0,(1<<PIN_PWM3_ENa)		;
+	sts	PortCLR_PWM3_EN,Reg0		;
+	ldi	Reg0,(1<<PIN_PWM4_ENa)		;
+	sts	PortCLR_PWM4_ENa,Reg0		;
 
 Do_FWUpdate_:
 	lds	Reg0,IOExp_OutReg1
@@ -6167,10 +6243,16 @@ Mode_M5_MRGBW_Ok3:				;
 	mov	Reg7,Reg3			;
 Mode_M5_MRGBW_Ok4:				;
 
-	cp	Reg8,Reg2			; DMX5 to max
+	cp	Reg3,Reg8			; DMX5 to min
 	brcc	Mode_M5_MRGBW_Ok5		;
-	mov	Reg8,Reg2			;
+	mov	Reg8,Reg3			;
 Mode_M5_MRGBW_Ok5:				;
+
+	cp	Reg9,Reg2			; DMX6 to max
+	brcc	Mode_M5_MRGBW_Ok6		;
+	mov	Reg9,Reg2			;
+Mode_M5_MRGBW_Ok6:				;
+
 	rjmp	Mode_M5_MRGBW_
 
 Mode_M5_MRGBW_FailOff:
@@ -7215,7 +7297,7 @@ Interpolate16:
 	sub	Reg1,Reg3			; Linear interpolation:
 	sbc	Reg2,Reg4			;
 
-	rcall	Mul_8x16
+	call	Mul_8x16
 
 	add	Reg1,Reg3			; Add 1st point to result
 	adc	Reg2,Reg4			;
@@ -7390,13 +7472,12 @@ TempCorrection:
 	clr	Reg0			;
 TempOk:					; Reg0= Estimated LED Junction Temperature rise above 25degC
 	sbrc	Reg0,7			; Check for Temperature rise >127 degC
-	ldi	Reg0,0x7F			; Max Temperature rise is 127 degC			
+	ldi	Reg0,0x7F			; Max Temperature rise is 127 degC
 	sts	Trise,Reg0			;
 	
 ;* ------------------------------------------------------------------------
 ;*  Ch1/Red Temperature Correction & Sensitivity:
 ;* ------------------------------------------------------------------------
-	
 	
 	clr	Reg2
 	lds	Reg0,Ch1_CorrTjc		; Ch1 Vf=2.6V, Rtjc=3.5degC/W
@@ -7404,7 +7485,7 @@ TempOk:					; Reg0= Estimated LED Junction Temperature rise above 25degC
 	breq	Ch1_NoTjSimulation		;
 
 	lds	Reg1,Ch1_DACH		; Calculate Tj rise
-	lds	Reg2,MaxCurrentLF		; Get max Current (A*256)
+	ldi	Reg2,MaxCurrentLF		; Get max Current (A*256)
 	mul	Reg1,Reg2			;
 	mov	Reg2,R1			;
 	mov	Reg1,R0			;
@@ -7508,7 +7589,7 @@ Ch1_StoreTempCorr:
 	breq	Ch2_NoTjSimulation		;
 
 	lds	Reg1,Ch2_DACH		; Calculate Tj rise
-	lds	Reg2,MaxCurrentLF		; Get max Current (A*256)
+	ldi	Reg2,MaxCurrentLF		; Get max Current (A*256)
 	mul	Reg1,Reg2			;
 	mov	Reg2,R1			;
 	mov	Reg1,R0			;
@@ -7612,7 +7693,7 @@ Ch2_StoreTempCorr:
 	breq	Ch3_NoTjSimulation		;
 
 	lds	Reg1,Ch3_DACH		; Calculate Tj rise
-	lds	Reg2,MaxCurrentLF		; Get max Current (A*256)
+	ldi	Reg2,MaxCurrentLF		; Get max Current (A*256)
 	mul	Reg1,Reg2			;
 	mov	Reg2,R1			;
 	mov	Reg1,R0			;
@@ -7898,6 +7979,8 @@ Ch1_SetDAC_:
 	ser	Reg1
 #endif
 	sts	Ch1_DACH,Reg2
+	sts	Ch1_DACL,Reg1
+	sbrs	F_NoDAC,NoDAC
 	rcall	Set_DAC1			; Write data to DAC
 
 ;* ------------------------------------------------------------------------
@@ -7934,7 +8017,7 @@ End_Ch1_SetFreqFlags:
 
 	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
 	ldi	zl,low(2*LFMFHF_Table)		;
-		
+	
 	subi	Reg2,50			; Table starts at DAC=50
 	brcs	Ch1_DacLow			; DAC HighByte already in Reg2
 
@@ -8008,6 +8091,8 @@ Ch2_SetDAC_:
 	ser	Reg1
 #endif
 	sts	Ch2_DACH,Reg2
+	sts	Ch2_DACL,Reg1
+	sbrs	F_NoDAC,NoDAC
 	rcall	Set_DAC2			; Write data to DAC
 
 ;* ------------------------------------------------------------------------
@@ -8044,7 +8129,7 @@ End_Ch2_SetFreqFlags:
 
 	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
 	ldi	zl,low(2*LFMFHF_Table)		;
-		
+	
 	subi	Reg2,50			; Table starts at DAC=50
 	brcs	Ch2_DacLow			; DAC HighByte already in Reg2
 
@@ -8119,6 +8204,7 @@ Ch3_SetDAC_:
 	sts	DACB_CH1DATA,Reg1		; Write data to DAC
 	sts	DACB_CH1DATA+1,Reg2		;
 	sts	Ch3_DACH,Reg2
+	sts	Ch3_DACL,Reg1
 
 ;* ------------------------------------------------------------------------
 ;*  Channel3 Set EnableMF/EnableLF Flags:
@@ -8154,7 +8240,7 @@ End_Ch3_SetFreqFlags:
 
 	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
 	ldi	zl,low(2*LFMFHF_Table)		;
-		
+
 	subi	Reg2,50			; Table starts at DAC=50
 	brcs	Ch3_DacLow			; DAC HighByte already in Reg2
 
@@ -8229,6 +8315,7 @@ Ch4_SetDAC_:
 	sts	DACB_CH0DATA,Reg1		; Write data to DAC
 	sts	DACB_CH0DATA+1,Reg2		;
 	sts	Ch4_DACH,Reg2
+	sts	Ch4_DACL,Reg1
 
 ;* ------------------------------------------------------------------------
 ;*  Channel4 Set EnableMF/EnableLF Flags:
@@ -8264,7 +8351,7 @@ End_Ch4_SetFreqFlags:
 
 	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
 	ldi	zl,low(2*LFMFHF_Table)		;
-		
+
 	subi	Reg2,50			; Table starts at DAC=50
 	brcs	Ch4_DacLow			; DAC HighByte already in Reg2
 
@@ -8425,17 +8512,12 @@ MaxPowerOk:
 	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg1,Master_DimL		;
 
-	cpi	Reg2,INT((PWM_MinFrequency+499)/500)
+	ldi	Reg0,INT((PWM_LowFrequency1+499)/500)
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg0,INT((PWM_MinFrequency1+499)/500)
+
+	cp	Reg2,Reg0
 	brcs	Ch1_DIMlevel1
-
-	cpi	Reg2,INT(PWM_MaxFrequency/500)
-	brcs	Ch1_DIMlevel2
-
-Ch1_DIMlevel3:
-	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_MaxFrequency)); Set PWM Period for MaxFrequency
-	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_MaxFrequency));
-
-	rjmp	Ch1_SetPeriod
 
 Ch1_DIMlevel2:
 	mov	Reg4,Reg2
@@ -8452,11 +8534,25 @@ Ch1_DIMlevel2:
 	clr	Reg0
 	rcall	Div_24_24			; Reg1:Reg0= PWM Period
 
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency1)); Set PWM Period for High Frequency
+	cp	Reg0,Zero
+	cpc	Reg1,Reg2
+	brcc	Ch1_SetPeriod
+
+	mov	Reg1,Reg2
+	clr	Reg0
+
 	rjmp	Ch1_SetPeriod
 
 Ch1_DIMlevel1:
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency)); Set PWM Period for MinFrequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency));
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency1)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency1));
+
+	sbrs	F_NoDAC,NoDAC
+	rjmp	Ch1_SetPeriod
+
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency1)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency1));
 
 Ch1_SetPeriod:
 	andi	Reg0,~0x03			;
@@ -8475,6 +8571,29 @@ Ch1_SetPeriod:
 Ch1_CalculatePWM:
 	lds	Reg3,Ch1_PwmH
 	lds	Reg2,Ch1_PwmL
+
+	sbrs	F_NoDAC,NoDAC
+	rjmp	Ch1_DACon			;
+
+Ch1_DACoff:					;
+	lds	Reg5,Ch1_DACH		;
+	lds	Reg4,Ch1_DACL		;
+	ldi	Reg1,4
+	clr	Reg0
+	sub	Reg0,Reg2
+	sbc	Reg1,Reg3
+	brcc	Ch1_DACoff_
+	clr	Reg1
+	clr	Reg0
+Ch1_DACoff_:
+	lsl	Reg0
+	rol	Reg1
+	lsl	Reg0
+	rol	Reg1
+	add	Reg4,Reg0
+	adc	Reg5,Reg1
+	rcall	Mul_16x16			;
+Ch1_DACon:
 
 	lds	Reg0,Ch1_CC			; Get CompareChannel Register
 
@@ -8593,6 +8712,8 @@ Ch1_SetPWMHF:
 Ch1_SetPWMHF_:
 
 	lds	Reg0,Ch1_DACH		; Compensate Risetime
+	sbrc	F_NoDAC,NoDAC		;
+	ser	Reg0			;
 	lds	Reg1,RiseTimeCh1		; Get Risetime in ns
 	com	Reg0			;
 	mul	Reg1,Reg0			;
@@ -8637,17 +8758,12 @@ Ch2_CalculatePWM:
 	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg1,Master_DimL		;
 
-	cpi	Reg2,INT((PWM_MinFrequency+499)/500)
+	ldi	Reg0,INT((PWM_LowFrequency2+499)/500)
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg0,INT((PWM_MinFrequency2+499)/500)
+
+	cp	Reg2,Reg0
 	brcs	Ch2_DIMlevel1
-
-	cpi	Reg2,INT(PWM_MaxFrequency/500)
-	brcs	Ch2_DIMlevel2
-
-Ch2_DIMlevel3:
-	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_MaxFrequency)); Set PWM Period for MaxFrequency
-	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_MaxFrequency));
-
-	rjmp	Ch2_SetPeriod
 
 Ch2_DIMlevel2:
 	mov	Reg4,Reg2
@@ -8664,11 +8780,25 @@ Ch2_DIMlevel2:
 	clr	Reg0
 	rcall	Div_24_24			; Reg1:Reg0= PWM Period
 
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency2)); Set PWM Period for High Frequency
+	cp	Reg0,Zero
+	cpc	Reg1,Reg2
+	brcc	Ch2_SetPeriod
+
+	mov	Reg1,Reg2
+	clr	Reg0
+
 	rjmp	Ch2_SetPeriod
 
 Ch2_DIMlevel1:
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency)); Set PWM Period for MinFrequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency));
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency2)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency2));
+
+	sbrs	F_NoDAC,NoDAC
+	rjmp	Ch2_SetPeriod
+
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency2)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency2));
 
 Ch2_SetPeriod:
 	andi	Reg0,~0x03			;
@@ -8683,6 +8813,29 @@ Ch2_End_SetPeriod:
 	lds	Reg3,Ch2_PwmH
 	lds	Reg2,Ch2_PwmL
 
+	sbrs	F_NoDAC,NoDAC
+	rjmp	Ch2_DACon			;
+
+Ch2_DACoff:					;
+	lds	Reg5,Ch2_DACH		;
+	lds	Reg4,Ch2_DACL		;
+	ldi	Reg1,4
+	clr	Reg0
+	sub	Reg0,Reg2
+	sbc	Reg1,Reg3
+	brcc	Ch2_DACoff_
+	clr	Reg1
+	clr	Reg0
+Ch2_DACoff_:
+	lsl	Reg0
+	rol	Reg1
+	lsl	Reg0
+	rol	Reg1
+	add	Reg4,Reg0
+	adc	Reg5,Reg1
+	rcall	Mul_16x16			;
+Ch2_DACon:
+
 	lds	Reg0,Ch2_CC			; Get CompareChannel Register
 
 	cp	Reg2,Zero
@@ -8690,43 +8843,38 @@ Ch2_End_SetPeriod:
 	brne	Ch2_PWMOn
 
 Ch2_PWMOff:
-	andi	Reg0,~(Ch2_CC_bm|Ch2EN_CC_bm)	; Disable PWM Output Compares
+	andi	Reg0,~Ch2_CC_bm		; Disable PWM Output Compare
 	sts	Ch2_CC,Reg0			; Save CompareChannel Register
 
 	clr	PIN_PWM2En_Set		; For Fast Interrupt
-	ldi	Reg1,(1<<PIN_PWM2_EN_)		;
+	ldi	Reg1,(1<<PIN_PWM2_ENa)		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	ldi	Reg1,(1<<PIN_PWM2_ENb)		;
 	sts	PIN_PWM2En_Clr,Reg1		;
 
 	ldi	Reg1,(1<<PIN_PWM2)		; Pin PWM high
-	sts	PortSET_PWM2,Reg1		;
-
-	ldi	Reg1,(1<<PIN_PWM2_EN)		; Pin PWM_EN low (Pin is Inverted)
-	sbrc	F_PCB_V03,PCB_V03		;
-	sts	PortSET_PWM2_EN,Reg1		;
+	sts	PortSET_PWM3,Reg1		;
 
 	rjmp	Ch2_SetPWM
 	
 Ch2_PWMOn:
 	ori	Reg0,Ch2_CC_bm		; Enable PWM Output Compare
-	sbrc	F_PCB_V03,PCB_V03		;
-	ori	Reg0,Ch2EN_CC_bm		;
 
-	ldi	Reg1,(1<<PIN_PWM2_EN_)		; For Fast Interrupt
+	ldi	Reg1,(1<<PIN_PWM2_ENa)		; For Fast Interrupt
+	sbrc	F_PCB_V03,PCB_V03		;
+	ldi	Reg1,(1<<PIN_PWM2_ENb)		;
 	mov	PIN_PWM2En_Set,Reg1		;
-	sts	PIN_PWM2En_Clr,Reg1		;
-
-	ldi	Reg1,(1<<PIN_PWM2_EN)		; Pin PWM_EN high (Pin is Inverted)
-	sbrc	F_PCB_V03,PCB_V03		;
-	sts	PortCLR_PWM2_EN,Reg1		;
+	mov	Reg4,Reg1			;
 
 	ldi	Reg1,0xC0
 	cp	Reg1,Reg3
 	brcc	Ch2_PWMOn_
 
-	andi	Reg0,~Ch2EN_CC_bm		; Disable PWM Output Compare
-	sts	PIN_PWM2En_Clr,Zero		;
+	clr	Reg4
 
 Ch2_PWMOn_:
+	sts	PIN_PWM2En_Clr,Reg4		;
+
 	cp	Reg2,FF
 	cpc	Reg3,FF
 	brne	Ch2_PWM
@@ -8807,6 +8955,8 @@ Ch2_SetPWMHF:
 Ch2_SetPWMHF_:
 
 	lds	Reg0,Ch2_DACH		; Compensate Risetime
+	sbrc	F_NoDAC,NoDAC		;
+	ser	Reg0			;
 	lds	Reg1,RiseTimeCh2		; Get Risetime in ns
 	com	Reg0			;
 	mul	Reg1,Reg0			;
@@ -8847,17 +8997,12 @@ Ch3_CalculatePWM:
 	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg1,Master_DimL		;
 
-	cpi	Reg2,INT((PWM_MinFrequency+499)/500)
+	ldi	Reg0,INT((PWM_LowFrequency3+499)/500)
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg0,INT((PWM_MinFrequency3+499)/500)
+
+	cp	Reg2,Reg0
 	brcs	Ch3_DIMlevel1
-
-	cpi	Reg2,INT(PWM_MaxFrequency/500)
-	brcs	Ch3_DIMlevel2
-
-Ch3_DIMlevel3:
-	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_MaxFrequency)); Set PWM Period for MaxFrequency
-	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_MaxFrequency));
-
-	rjmp	Ch3_SetPeriod
 
 Ch3_DIMlevel2:
 	mov	Reg4,Reg2
@@ -8874,11 +9019,25 @@ Ch3_DIMlevel2:
 	clr	Reg0
 	rcall	Div_24_24			; Reg1:Reg0= PWM Period
 
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency3)); Set PWM Period for High Frequency
+	cp	Reg0,Zero
+	cpc	Reg1,Reg2
+	brcc	Ch3_SetPeriod
+
+	mov	Reg1,Reg2
+	clr	Reg0
+
 	rjmp	Ch3_SetPeriod
 
 Ch3_DIMlevel1:
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency)); Set PWM Period for MinFrequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency));
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency3)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency3));
+
+	sbrs	F_NoDAC,NoDAC
+	rjmp	Ch3_SetPeriod
+
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency3)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency3));
 
 Ch3_SetPeriod:
 	andi	Reg0,~0x03			;
@@ -8897,6 +9056,29 @@ Ch3_SetPeriod:
 	lds	Reg3,Ch3_PwmH
 	lds	Reg2,Ch3_PwmL
 
+	sbrs	F_NoDAC,NoDAC
+	rjmp	Ch3_DACon			;
+
+Ch3_DACoff:					;
+	lds	Reg5,Ch3_DACH		;
+	lds	Reg4,Ch3_DACL		;
+	ldi	Reg1,4
+	clr	Reg0
+	sub	Reg0,Reg2
+	sbc	Reg1,Reg3
+	brcc	Ch3_DACoff_
+	clr	Reg1
+	clr	Reg0
+Ch3_DACoff_:
+	lsl	Reg0
+	rol	Reg1
+	lsl	Reg0
+	rol	Reg1
+	add	Reg4,Reg0
+	adc	Reg5,Reg1
+	rcall	Mul_16x16			;
+Ch3_DACon:
+
 	lds	Reg0,Ch3_CC			; Get CompareChannel Register
 
 	cp	Reg2,Zero
@@ -8904,43 +9086,38 @@ Ch3_SetPeriod:
 	brne	Ch3_PWMOn
 
 Ch3_PWMOff:
-	andi	Reg0,~(Ch3_CC_bm|Ch3EN_CC_bm)	; Disable PWM Output Compare
+	andi	Reg0,~Ch3_CC_bm		; Disable PWM Output Compare
 	sts	Ch3_CC,Reg0			; Save CompareChannel Register
 
 	clr	PIN_PWM3En_Set		; For Fast Interrupt
-	ldi	Reg1,(1<<PIN_PWM3_EN_)		;
+	ldi	Reg1,(1<<PIN_PWM3_ENa)		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	ldi	Reg1,(1<<PIN_PWM3_ENb)		;
 	sts	PIN_PWM3En_Clr,Reg1		;
 
 	ldi	Reg1,(1<<PIN_PWM3)		; Pin PWM high
 	sts	PortSET_PWM3,Reg1		;
 
-	ldi	Reg1,(1<<PIN_PWM3_EN)		; Pin PWM_EN low (Pin is Inverted)
-	sbrc	F_PCB_V03,PCB_V03		;
-	sts	PortSET_PWM3_EN,Reg1		;
-
 	rjmp	Ch3_SetPWM
 	
 Ch3_PWMOn:
 	ori	Reg0,Ch3_CC_bm		; Enable PWM Output Compare
-	sbrc	F_PCB_V03,PCB_V03		;
-	ori	Reg0,Ch3EN_CC_bm		;
 
-	ldi	Reg1,(1<<PIN_PWM3_EN_)		; For Fast Interrupt
+	ldi	Reg1,(1<<PIN_PWM3_ENa)		; For Fast Interrupt
+	sbrc	F_PCB_V03,PCB_V03		;
+	ldi	Reg1,(1<<PIN_PWM3_ENb)		;
 	mov	PIN_PWM3En_Set,Reg1		;
-	sts	PIN_PWM3En_Clr,Reg1		;
-
-	ldi	Reg1,(1<<PIN_PWM3_EN)		; Pin PWM_EN high (Pin is Inverted)
-	sbrc	F_PCB_V03,PCB_V03		;
-	sts	PortCLR_PWM3_EN,Reg1		;
+	mov	Reg4,Reg1			;
 
 	ldi	Reg1,0xC0
 	cp	Reg1,Reg3
 	brcc	Ch3_PWMOn_
 
-	andi	Reg0,~Ch3EN_CC_bm		; Disable PWM Output Compare
-	sts	PIN_PWM3En_Clr,Zero		;
+	clr	Reg4
 
 Ch3_PWMOn_:
+	sts	PIN_PWM3En_Clr,Reg4		;
+
 	cp	Reg2,FF
 	cpc	Reg3,FF
 	brne	Ch3_PWM
@@ -9028,6 +9205,8 @@ Ch3_SetPWMHF:
 Ch3_SetPWMHF_:
 
 	lds	Reg0,Ch3_DACH		; Compensate Risetime
+	sbrc	F_NoDAC,NoDAC		;
+	ser	Reg0			;
 	lds	Reg1,RiseTimeCh3		; Get Risetime in ns
 	com	Reg0			;
 	mul	Reg1,Reg0			;
@@ -9071,17 +9250,14 @@ Ch4_CalculatePWM:
 	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg1,Master_DimL		;
 
-	cpi	Reg2,INT((PWM_MinFrequency+499)/500)
+	ldi	Reg0,INT((PWM_LowFrequency4+499)/500)
+	sbrc	F_XmegaA4,XmegaA4
+	ldi	Reg0,INT((PWM_MinFrequency4+499)/500)
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg0,INT((PWM_MinFrequency4+499)/500)
+
+	cp	Reg2,Reg0
 	brcs	Ch4_DIMlevel1
-
-	cpi	Reg2,INT(PWM_MaxFrequency/500)
-	brcs	Ch4_DIMlevel2
-
-Ch4_DIMlevel3:
-	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_MaxFrequency)); Set PWM Period for MaxFrequency
-	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_MaxFrequency));
-
-	rjmp	Ch4_SetPeriod
 
 Ch4_DIMlevel2:
 	mov	Reg4,Reg2
@@ -9098,11 +9274,30 @@ Ch4_DIMlevel2:
 	clr	Reg0
 	rcall	Div_24_24			; Reg1:Reg0= PWM Period
 
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency4)); Set PWM Period for High Frequency
+
+	cp	Reg0,Zero
+	cpc	Reg1,Reg2
+	brcc	Ch4_SetPeriod
+
+	mov	Reg1,Reg2
+	clr	Reg0
+
 	rjmp	Ch4_SetPeriod
 
 Ch4_DIMlevel1:
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency)); Set PWM Period for MinFrequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency));
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency4)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency4));
+
+	sbrc	F_XmegaA4,XmegaA4
+	rjmp	Ch4_DIMlevel1_
+
+	sbrs	F_NoDAC,NoDAC
+	rjmp	Ch4_SetPeriod
+
+Ch4_DIMlevel1_:
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency4)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency4));
 
 Ch4_SetPeriod:
 	andi	Reg0,~0x03			;
@@ -9117,6 +9312,31 @@ Ch4_End_SetPeriod:
 	lds	Reg3,Ch4_PwmH
 	lds	Reg2,Ch4_PwmL
 
+	sbrc	F_NoDAC,NoDAC
+	rjmp	Ch4_DACoff			;
+
+	sbrs	F_XmegaA4,XmegaA4		; Devices with ATxmega32A4 do not use the Ch4 DAC
+	rjmp	Ch4_DACon			;
+Ch4_DACoff:					;
+	lds	Reg5,Ch4_DACH		;
+	lds	Reg4,Ch4_DACL		;
+	ldi	Reg1,4
+	clr	Reg0
+	sub	Reg0,Reg2
+	sbc	Reg1,Reg3
+	brcc	Ch4_DACoff_
+	clr	Reg1
+	clr	Reg0
+Ch4_DACoff_:
+	lsl	Reg0
+	rol	Reg1
+	lsl	Reg0
+	rol	Reg1
+	add	Reg4,Reg0
+	adc	Reg5,Reg1
+	rcall	Mul_16x16			;
+Ch4_DACon:
+
 	lds	Reg0,Ch4_CC			; Get CompareChannel Register
 
 	cp	Reg2,Zero
@@ -9124,43 +9344,38 @@ Ch4_End_SetPeriod:
 	brne	Ch4_PWMOn
 
 Ch4_PWMOff:
-	andi	Reg0,~(Ch4_CC_bm|Ch4EN_CC_bm)	; Disable PWM Output Compare
+	andi	Reg0,~Ch4_CC_bm		; Disable PWM Output Compare
 	sts	Ch4_CC,Reg0			; Save CompareChannel Register
 
 	clr	PIN_PWM4En_Set		; For Fast Interrupt
-	ldi	Reg1,(1<<PIN_PWM4_EN_)		;
-	mov	PIN_PWM4En_Clr,Reg1		;
+	ldi	Reg1,(1<<PIN_PWM4_ENa)		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	ldi	Reg1,(1<<PIN_PWM4_ENb)		;
+	mov	Reg4,Reg1			;
 
 	ldi	Reg1,(1<<PIN_PWM4)		; Pin PWM high
 	sts	PortSET_PWM4,Reg1		;
-
-	ldi	Reg1,(1<<PIN_PWM4_EN)		; Pin PWM_EN low (Pin is Inverted)
-	sbrc	F_PCB_V03,PCB_V03		;
-	sts	PortSET_PWM4_EN,Reg1		;
 
 	rjmp	Ch4_SetPWM
 	
 Ch4_PWMOn:
 	ori	Reg0,Ch4_CC_bm		; Enable PWM Output Compare
-	sbrc	F_PCB_V03,PCB_V03		;
-	ori	Reg0,Ch4EN_CC_bm		;
 
-	ldi	Reg1,(1<<PIN_PWM4_EN_)		; For Fast Interrupt
+	ldi	Reg1,(1<<PIN_PWM4_ENa)		; For Fast Interrupt
+	sbrc	F_PCB_V03,PCB_V03		;
+	ldi	Reg1,(1<<PIN_PWM4_ENb)		;
 	mov	PIN_PWM4En_Set,Reg1		;
-	mov	PIN_PWM4En_Clr,Reg1		;
-
-	ldi	Reg1,(1<<PIN_PWM4_EN)		; Pin PWM_EN high (Pin is Inverted)
-	sbrc	F_PCB_V03,PCB_V03		;
-	sts	PortCLR_PWM4_EN,Reg1		;
+	mov	Reg4,Reg1			;
 
 	ldi	Reg1,0xC0
 	cp	Reg1,Reg3
 	brcc	Ch4_PWMOn_
 
-	andi	Reg0,~Ch4EN_CC_bm		; Disable PWM Output Compare
-	clr	PIN_PWM4En_Clr		;
+	clr	Reg4			;
 
 Ch4_PWMOn_:
+	sts	PIN_PWM4En_Clr,Reg4
+
 	cp	Reg2,FF
 	cpc	Reg3,FF
 	brne	Ch4_PWM
@@ -9241,6 +9456,10 @@ Ch4_SetPWMHF:
 Ch4_SetPWMHF_:
 
 	lds	Reg0,Ch4_DACH		; Compensate Risetime
+	sbrc	F_NoDAC,NoDAC		;
+	ser	Reg0			;
+	sbrc	F_XmegaA4,XmegaA4		;
+	ser	Reg0			;
 	lds	Reg1,RiseTimeCh4		; Get Risetime in ns
 	com	Reg0			;
 	mul	Reg1,Reg0			;
@@ -9838,49 +10057,41 @@ Init_PortB:
 	sts	PORTB_PIN2CTRL,Zero		;
 	sts	PORTB_PIN3CTRL,Zero		;
 
-	sts	PORTB_OUT,Zero		; Set pin-settings port B
+	clr	Reg0			; Set pin-settings port B
+	sbrc	F_XmegaA4,XmegaA4		;
+	ldi	Reg0,0x04			;
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg0,0x0C			;
+	sts	PORTB_OUT,Reg0		;
 	ldi	Reg0,0x0C			;
 	sts	PORTB_DIR,Reg0		;
 
 Init_PortC:
 	sts	PORTC_PIN0CTRL,Zero		;
-	clr	Reg0			; Invert PC1, Ch4_En for PCB >= 21010603
-	sbrc	F_PCB_V03,PCB_V03		;
-	mov	Reg0,Reg1			;
-	sts	PORTC_PIN1CTRL,Reg0		;
+	sts	PORTC_PIN1CTRL,Zero		;
 	sts	PORTC_PIN2CTRL,Zero		;
 	sts	PORTC_PIN3CTRL,Zero		;
 	sts	PORTC_PIN4CTRL,Zero		;
-	clr	Reg0			; Invert PC5, Ch2_En for PCB >= 21010603
-	sbrc	F_PCB_V03,PCB_V03		;
-	mov	Reg0,Reg1			;
-	sts	PORTC_PIN5CTRL,Reg0		;
+	sts	PORTC_PIN5CTRL,Zero		;
 	sts	PORTC_PIN6CTRL,Zero		;
 	sts	PORTC_PIN7CTRL,Zero		;
 
 	ldi	Reg0,0x11			; Set pin-settings port C 
-	sbrc	F_PCB_V03,PCB_V03		;
-	ldi 	Reg0,0x33			;
 	sts	PORTC_OUT,Reg0		;
 	ldi	Reg0,0xFF			;
 	sts	PORTC_DIR,Reg0		;
 
 Init_PortD:
 	sts	PORTD_PIN0CTRL,Zero		;
-	sts	PORTD_PIN1CTRL,Reg1		; Invert PD1, Ch1_En
+	sts	PORTD_PIN1CTRL,Reg1		;
 	sts	PORTD_PIN2CTRL,Zero		;
 	sts	PORTD_PIN3CTRL,Zero		;
 	sts	PORTD_PIN4CTRL,Zero		;
-	clr	Reg0			; Invert PD5, Ch3_En for PCB >= 21010603
-	sbrc	F_PCB_V03,PCB_V03		;
-	mov	Reg0,Reg1			;
-	sts	PORTD_PIN5CTRL,Reg0		;
+	sts	PORTD_PIN5CTRL,Zero		;
 	sts	PORTD_PIN6CTRL,Zero		;
 	sts	PORTD_PIN7CTRL,Zero		;
 
 	ldi	Reg0,0x1B			; Set pin-settings port D
-	sbrc	F_PCB_V03,PCB_V03		;
-	ldi	Reg0,0x3B			;
 	sts	PORTD_OUT,Reg0		;
 	ldi	Reg0,0xFB			;
 	sts	PORTD_DIR,Reg0		;
@@ -10171,8 +10382,12 @@ Init_TimerD0:				; TimerD0 is used for PWM1
 	sts	TCD0_CNT,Reg0		;
 	sts	TCD0_CNT+1,Zero		; 
 
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency)); Set PWM Period for MinFrequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency));
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency1)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency1));
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency1))
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency1))
 	sts	TCD0_PERBUF,Reg0		;
 	sts	TCD0_PERBUF+1,Reg1		;
 	sts	TCD0_PER,Reg0		;
@@ -10227,8 +10442,12 @@ Init_TimerC1:				; TimerC1 is used for PWM2
 	sts	TCC1_CNT,Zero		; Reset Timer Counter Register 
 	sts	TCC1_CNT+1,Zero		; 
 
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency)); Set PWM Period for MinFrequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency));
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency2)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency2));
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency2))
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency2))
 	sts	TCC1_PERBUF,Reg0		;
 	sts	TCC1_PERBUF+1,Reg1		;
 	sts	TCC1_PER,Reg0		;
@@ -10254,7 +10473,6 @@ Init_TimerC1:				; TimerC1 is used for PWM2
 	sts	TCC1_INTCTRLA,Reg0		;
 
 	ldi	Reg0,TC1_CCBINTLVL1_bm|TC1_CCBINTLVL0_bm
-	sbrs	F_PCB_V03,PCB_V03
 	sts	TCC1_INTCTRLB,Reg0
 
 	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Load Timer/Counter Control RegisterA with CK/1 clock input
@@ -10283,8 +10501,12 @@ Init_TimerD1:				; TimerD1 is used for PWM3
 	sts	TCD1_CNT,Reg0		;
 	sts	TCD1_CNT+1,Zero		; 
 
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency)); Set PWM Period for MinFrequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency));
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency3)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency3));
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency3))
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency3))
 	sts	TCD1_PERBUF,Reg0		;
 	sts	TCD1_PERBUF+1,Reg1		;
 	sts	TCD1_PER,Reg0		;
@@ -10310,7 +10532,6 @@ Init_TimerD1:				; TimerD1 is used for PWM3
 	sts	TCD1_INTCTRLA,Reg0		;
 
 	ldi	Reg0,TC1_CCBINTLVL1_bm|TC1_CCBINTLVL0_bm
-	sbrs	F_PCB_V03,PCB_V03
 	sts	TCD1_INTCTRLB,Reg0
 
 	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Load Timer/Counter Control RegisterA with CK/1 clock input
@@ -10336,8 +10557,16 @@ Init_TimerC0:				; TimerC0 is used for PWM4
 	sts	TCC0_CNT,Zero		; Reset Timer Counter Register 
 	sts	TCC0_CNT+1,Zero		; 
 
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency)); Set PWM Period for MinFrequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency));
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency4)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency4));
+	sbrc	F_XmegaA4,XmegaA4
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency4));
+	sbrc	F_XmegaA4,XmegaA4
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency4));
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency4))
+	sbrc	F_NoDAC,NoDAC
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency4))
 	sts	TCC0_PERBUF,Reg0		;
 	sts	TCC0_PERBUF+1,Reg1		;
 	sts	TCC0_PER,Reg0		;
@@ -10368,8 +10597,7 @@ Init_TimerC0:				; TimerC0 is used for PWM4
 	ldi	Reg0,TC0_OVFINTLVL1_bm		; Enable MidLevel Overflow Interrupt 
 	sts	TCC0_INTCTRLA,Reg0		;
 
-	ldi	Reg0,TC0_CCBINTLVL1_bm|TC0_CCBINTLVL0_bm|TC0_CCCINTLVL1_bm|TC0_CCCINTLVL0_bm
-	sbrs	F_PCB_V03,PCB_V03
+	ldi	Reg0,TC0_CCBINTLVL1_bm|TC0_CCBINTLVL0_bm
 	sts	TCC0_INTCTRLB,Reg0
 
 	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Load Timer/Counter Control RegisterA with CK/1 clock input
@@ -10393,14 +10621,26 @@ Init_DAC:
 	sts	DACB_CH1DATA,Zero
 	sts	DACB_CH1DATA+1,Zero
 
-	ldi	Reg0,DAC_CH1EN_bm|DAC_CH0EN_bm|DAC_ENABLE_bm; Enable DAC's
+	sbrc	F_NoDAC,NoDAC
+	rjmp	Init_DAC_NoDAC
+
+	ldi	Reg0,DAC_CH1EN_bm|DAC_ENABLE_bm	; Enable DAC's
+	sbrs	F_XmegaA4,XmegaA4		; In ATxmegaA4 enable only DAC1
+	ori	Reg0,DAC_CH0EN_bm		;
 	sts	DACB_CTRLA,Reg0		;
 
 	ldi	Reg0,DAC_CHSEL1_bm		; Set DAC to Dual Channel
 	sts	DACB_CTRLB,Reg0		;
 
-	ldi	Reg0,DAC_REFSEL0_bm|DAC_LEFTADJ_bm	; Set Reference to AVCC & LeftAdjust
+	ldi	Reg0,DAC_LEFTADJ_bm|DAC_REFSEL0_bm	; Set Reference to AVCC & LeftAdjust
 	sts	DACB_CTRLC,Reg0		;
+
+	ret
+
+Init_DAC_NoDAC:
+	sts	DACB_CTRLA,Zero		;
+	sts	DACB_CTRLB,Zero		;
+	sts	DACB_CTRLC,Zero		;
 
 	ret
 
@@ -12481,11 +12721,6 @@ USART_IZILink:
 
 	push	Reg1
 	push	Reg2
-	push	yh
-	push	yl
-
-	lds	yl,RX_yl
-	lds	yh,RX_yh
 
 	lds	Reg0,USARTD0_DATA		; Read received data
 	lds	Reg2,DataCount
@@ -12558,19 +12793,16 @@ USART_IZI_StartData:
 
 	cbr	F_SecByte,(1<<SecByte)		; Clear flag: SecByte
 
-	ldi	yh,high(RXBuffer)		; Set pointer for received data
-	ldi	yl,low(RXBuffer)		;
+	ldi	xh,high(RXBuffer)		; Set pointer for received data
+	ldi	xl,low(RXBuffer)		;
 
 	rjmp	USART_IZI_End
 
 USART_IZI_ReceiveStop:
 	cpi	Reg0,EndOfFrame
-	breq	USART_IZI_ReceiveStop_
-	rjmp	USART_IZI_Error
+	brne	USART_IZI_Error_
 
 USART_IZI_ReceiveStop_:
-	lds	Reg2,RXBuffer		; Get SequenceID
-
 	lds	Reg0,StartByte
 	cpi	Reg0,DMXStart
 	breq	USART_IZI_CopyIZIDMX
@@ -12578,24 +12810,24 @@ USART_IZI_ReceiveStop_:
 	breq	USART_IZI_CopyCommand
 	
 USART_IZI_CopyLEDData:
-	ldi	yh,high(RXBuffer+2)		; Set pointer for received data
-	ldi	yl,low(RXBuffer+2)		;
+	ldi	xh,high(RXBuffer+2)		; Set pointer for received data
+	ldi	xl,low(RXBuffer+2)		;
 
 	lds	Reg0,DMXaddressH		; Bit 7 of DMXadd_H indicates device was once programmed
 	sbrs	Reg0,7			;
 	rjmp	USART_IZI_CopyLEDData_		; Don't check Assiociated Driver if device never programmed
 
 	lds	Reg0,DriverID3		; Check if Assiociated Driver ok
-	ld	Reg1,y+			;
+	ld	Reg1,x+			;
 	cp	Reg0,Reg1			;
 	lds	Reg0,DriverID2		;
-	ld	Reg1,y+			;
+	ld	Reg1,x+			;
 	cpc	Reg0,Reg1			;
 	lds	Reg0,DriverID1		;
-	ld	Reg1,y+			;
+	ld	Reg1,x+			;
 	cpc	Reg0,Reg1			;
 	lds	Reg0,DriverID0		;
-	ld	Reg1,y			;
+	ld	Reg1,x			;
 	cpc	Reg0,Reg1			;
 	breq	USART_IZI_CopyLEDData_		;
 USART_IZI_Error_:
@@ -12613,6 +12845,7 @@ USART_IZI_CopyCommand:
 	sbr	F_IZICommand,(1<<IZICommand)	; Set Flag: CopyIZIcommand
 
 USART_IZI_SequenceCount:
+	lds	Reg2,RXBuffer		; Get SequenceID
 	lds	Reg0,SequenceCount_
 	lds	Reg1,LastSequenceID
 	sts	LastSequenceID,Reg2
@@ -12697,13 +12930,13 @@ LSB_Ok:
 	inc	Reg2			; Increment DataCount
 	sts	DataCount,Reg2		;
 
-	cpi	yl,low(RXBuffer+RXBufferSize)
+	cpi	xl,low(RXBuffer+RXBufferSize)
 	brne	USART_IZI_StoreData
-	cpi	yh,high(RXBuffer+RXBufferSize)
+	cpi	xh,high(RXBuffer+RXBufferSize)
 	breq	USART_IZI_Error
 
 USART_IZI_StoreData:
-	st	y+,Reg0			; Store Data
+	st	x+,Reg0			; Store Data
 
 	lds	Reg1,Checksum		; Subtract data from Checksum
 	sub	Reg1,Reg0			;
@@ -12760,15 +12993,12 @@ USART_IZI_Done:
 	sts	StartByte,FF		; Clear StartByte
 
 USART_IZI_End:
-	sts	RX_yl,yl
-	sts	RX_yh,yh
-
-	pop	yl
-	pop	yh
 	pop	Reg2
 	pop	Reg1
+	pop	Reg0
+	out	CPU_SREG,TmpSREG
 
-	rjmp	USART_RX_End
+	reti
 
 USART_DMX:
 ;* ------------------------------------------------------------------------
@@ -12852,10 +13082,6 @@ USART_DMX_Stop:
 	cbr	F_DMXflags,(1<<DMX_BreakMark)|(1<<ValidStart); Clear flags
 
 USART_DMXEnd:
-
-;* ------------------------------------------------------------------------
-
-USART_RX_End:
 	pop	Reg0
 	out	CPU_SREG,TmpSREG
 
@@ -13280,11 +13506,12 @@ CalculateAvg16:
 ;* ------------------------------------------------------------------------
 
 TimerD0_OVF:
-	sbrc	F_PWMLock,PWMLock
-	reti
-
 	in	TmpSREG,CPU_SREG
 	push	Reg0
+
+	sbrc	F_PWMLock,PWMLock
+	rjmp	End_TimerD0_OVF
+
 	push	Reg1
 
 ;* ------------------------------------------------------------------------
@@ -13324,13 +13551,13 @@ PWM1_CountOk:
 	rjmp	PWM1_HF
 
 PWM1_Freq:
-	andi	Reg0,0x7F
+	andi	Reg0,0x1F
 	brne	PWM1_SetPWM
 
-	sbrs	F_EnableMF1,EnableMF1
+	sbrs	F_EnableMF1,EnableMF1		;
 	rjmp	PWM1_FreqHigh
 
-	sbrs	F_EnableLF1,EnableLF1
+	sbrs	F_EnableLF1,EnableLF1		;
 	rjmp	PWM1_FreqMid
 
 PWM1_FreqLow:
@@ -13413,7 +13640,7 @@ End_SetPWM1:
 	sts	TCD0_CCABUF,Reg0		;
 	sts	TCD0_CCABUF+1,Reg1		;
 
-	subi	Reg0,32			; Enable 250ns sooner
+	subi	Reg0,160			; Enable 1250ns sooner
 	sbci	Reg1,0			;
 	brcc	End_SetPWM1_		;
 	clr	Reg0			;
@@ -13429,6 +13656,8 @@ End_SetPWM1_:				;
 	sts	TCD0_CTRLB,Reg0		;
 
 	pop	Reg1
+
+End_TimerD0_OVF:
 	pop	Reg0
 	out	CPU_SREG,TmpSREG
 
@@ -13448,7 +13677,9 @@ TimerC1_OVF:
 
 	lds	Reg0,PIN_PWM2En_Clr
 	sbrs	F_PCB_V03,PCB_V03
-	sts	PortCLR_PWM2_EN_,Reg0
+	sts	PortCLR_PWM2_ENa,Reg0
+	sbrc	F_PCB_V03,PCB_V03
+	sts	PortCLR_PWM2_ENb,Reg0
 
 	sbrc	F_PWMLock,PWMLock
 	rjmp	End_TimerC1_OVF
@@ -13469,15 +13700,15 @@ TimerC1_OVF:
 ;* ------------------------------------------------------------------------
 
 	lds	Reg0,Ch2_PerL		; Set Period Register
+	lds	Reg1,Ch2_PerH		;
 	sts	TCC1_PERBUF,Reg0		;
-	lds	Reg0,Ch2_PerH		;
-	sts	TCC1_PERBUF+1,Reg0		;
+	sts	TCC1_PERBUF+1,Reg1		;
 
 ;* ------------------------------------------------------------------------
 ;*  PWM for Capacitor Switching:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,PWM1_Count
+	lds	Reg0,PWM2_Count
 	sbrc	F_Parallel,Parallel
 	rjmp	PWM2_CountOk
 	
@@ -13496,7 +13727,7 @@ PWM2_CountOk:
 	rjmp	PWM2_HF
 
 PWM2_Freq:
-	andi	Reg0,0x7F
+	andi	Reg0,0x1F
 	brne	PWM2_SetPWM
 
 	sbrs	F_EnableMF2,EnableMF2
@@ -13585,10 +13816,7 @@ End_SetPWM2:
 	sts	TCC1_CCABUF,Reg0		;
 	sts	TCC1_CCABUF+1,Reg1		;
 
-	sbrc	F_PCB_V03,PCB_V03		; Enable 250ns sooner for PCB >= 21010603
-	subi	Reg0,32			;
-	sbrs	F_PCB_V03,PCB_V03		; Enable 1250ns sooner for PCB < 21010603
-	subi	Reg0,160			;
+	subi	Reg0,160			; Enable 1250ns sooner
 	sbci	Reg1,0			;
 	brcc	End_SetPWM2_		;
 	clr	Reg0			;
@@ -13625,8 +13853,7 @@ TimerD1_OVF:
 	push	Reg0
 
 	lds	Reg0,PIN_PWM3En_Clr
-	sbrs	F_PCB_V03,PCB_V03
-	sts	PortCLR_PWM3_EN_,Reg0
+	sts	PortCLR_PWM3_EN,Reg0
 
 	sbrc	F_PWMLock,PWMLock
 	rjmp	End_TimerD1_OVF
@@ -13647,9 +13874,9 @@ TimerD1_OVF:
 ;* ------------------------------------------------------------------------
 
 	lds	Reg0,Ch3_PerL		; Set Period Register
+	lds	Reg1,Ch3_PerH		;
 	sts	TCD1_PERBUF,Reg0		;
-	lds	Reg0,Ch3_PerH		;
-	sts	TCD1_PERBUF+1,Reg0		;
+	sts	TCD1_PERBUF+1,Reg1		;
 
 ;* ------------------------------------------------------------------------
 ;*  PWM for Capacitor Switching:
@@ -13670,7 +13897,7 @@ PWM3_CountOk:
 	rjmp	PWM3_HF
 
 PWM3_Freq:
-	andi	Reg0,0x7F
+	andi	Reg0,0x1F
 	brne	PWM3_SetPWM
 
 	sbrs	F_EnableMF3,EnableMF3
@@ -13759,10 +13986,7 @@ End_SetPWM3:
 	sts	TCD1_CCABUF,Reg0		;
 	sts	TCD1_CCABUF+1,Reg1		;
 
-	sbrc	F_PCB_V03,PCB_V03		; Enable 250ns sooner for PCB >= 21010603
-	subi	Reg0,32			;
-	sbrs	F_PCB_V03,PCB_V03		; Enable 1250ns sooner for PCB < 21010603
-	subi	Reg0,160			;
+	subi	Reg0,160			; Enable 1250ns sooner
 	sbci	Reg1,0			;
 	brcc	End_SetPWM3_		;
 	clr	Reg0			;
@@ -13794,13 +14018,20 @@ End_TimerD1_OVF:
 ;* ------------------------------------------------------------------------
 
 TimerC0_OVF:
-	sbrc	F_PWMLock,PWMLock
-	reti	
-
 	in	TmpSREG,CPU_SREG
 	push	Reg0
+
+	lds	Reg0,PIN_PWM4En_Clr
+	sbrs	F_PCB_V03,PCB_V03
+	sts	PortCLR_PWM4_ENa,Reg0
+	sbrc	F_PCB_V03,PCB_V03
+	sts	PortCLR_PWM4_ENb,Reg0
+
+	sbrc	F_PWMLock,PWMLock
+	rjmp	End_TimerC0_OVF
+
 	push	Reg1
-	
+
 ;* ------------------------------------------------------------------------
 ;*  Set Buck Capacitors:
 ;* ------------------------------------------------------------------------
@@ -13808,15 +14039,16 @@ TimerC0_OVF:
 	lds	Reg0,PWM4_CapsOff		; Switch Off selected Buck Timer Caps
 	lds	Reg1,PWM4_CapsOn		; Switch On selected Buck Timer Caps
 
-	sbrs	F_PCB_V03,PCB_V03		;
-	rjmp	Ch4_SetCapsOld		;
-	sts	PortCLR_Caps4,Reg0		;
-	sts	PortSET_Caps4,Reg1		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	rjmp	Ch4_SetCapsb		;
+Ch4_SetCapsa:
+	sts	PortCLR_Caps4a,Reg0		;
+	sts	PortSET_Caps4a,Reg1		;
 	rjmp	Ch4_EndSetCaps
 
-Ch4_SetCapsOld:
-	sts	PortCLR_Caps4_,Reg0		;
-	sts	PortSET_Caps4_,Reg1		;
+Ch4_SetCapsb:
+	sts	PortCLR_Caps4b,Reg0		;
+	sts	PortSET_Caps4b,Reg1		;
 Ch4_EndSetCaps:
 
 ;* ------------------------------------------------------------------------
@@ -13824,15 +14056,15 @@ Ch4_EndSetCaps:
 ;* ------------------------------------------------------------------------
 
 	lds	Reg0,Ch4_PerL		; Set Period Register
+	lds	Reg1,Ch4_PerH		;
 	sts	TCC0_PERBUF,Reg0		;
-	lds	Reg0,Ch4_PerH		;
-	sts	TCC0_PERBUF+1,Reg0		;
+	sts	TCC0_PERBUF+1,Reg1		;
 
 ;* ------------------------------------------------------------------------
 ;*  PWM for Capacitor Switching:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,PWM3_Count
+	lds	Reg0,PWM4_Count
 	sbrc	F_Parallel,Parallel
 	rjmp	PWM4_CountOk
 
@@ -13843,6 +14075,8 @@ Ch4_EndSetCaps:
 PWM4_CountOk:
 	sts	PWM4_Count,Reg0		; Store Counter
 
+;* ------------------------------------------------------------------------
+
 	sbrs	F_EnableHFim4,EnableHFim4	; Go to HF Immediately
 	rjmp	PWM4_Freq
 
@@ -13851,7 +14085,7 @@ PWM4_CountOk:
 	rjmp	PWM4_HF
 
 PWM4_Freq:
-	andi	Reg0,0x7F
+	andi	Reg0,0x1F			; Counter in Reg0
 	brne	PWM4_SetPWM
 
 	sbrs	F_EnableMF4,EnableMF4
@@ -13940,10 +14174,7 @@ End_SetPWM4:
 	sts	TCC0_CCABUF,Reg0		;
 	sts	TCC0_CCABUF+1,Reg1		;
 
-	sbrc	F_PCB_V03,PCB_V03		; Enable 250ns sooner for PCB >= 21010603
-	subi	Reg0,32			;
-	sbrs	F_PCB_V03,PCB_V03		; Enable 1250ns sooner for PCB < 21010603
-	subi	Reg0,160			;
+	subi	Reg0,160			; Enable 1250ns sooner
 	sbci	Reg1,0			;
 	brcc	End_SetPWM4_		;
 	clr	Reg0			;
@@ -13975,7 +14206,11 @@ End_TimerC0_OVF:
 ;* ------------------------------------------------------------------------
 
 TimerC1_CCB:
-	sts	PortSET_PWM2_EN_,PIN_PWM2En_Set
+	sbrs	F_PCB_V03,PCB_V03
+	sts	PortSET_PWM2_ENa,PIN_PWM2En_Set
+	sbrc	F_PCB_V03,PCB_V03
+	sts	PortSET_PWM2_ENb,PIN_PWM2En_Set
+
 	reti
 
 ;* ------------------------------------------------------------------------
@@ -13987,7 +14222,7 @@ TimerC1_CCB:
 ;* ------------------------------------------------------------------------
 
 TimerD1_CCB:
-	sts	PortSET_PWM3_EN_,PIN_PWM3En_Set
+	sts	PortSET_PWM3_EN,PIN_PWM3En_Set
 	reti
 
 ;* ------------------------------------------------------------------------
@@ -13999,19 +14234,11 @@ TimerD1_CCB:
 ;* ------------------------------------------------------------------------
 
 TimerC0_CCB:
-	sts	PortSET_PWM4_EN_,PIN_PWM4En_Set
-	reti
+	sbrs	F_PCB_V03,PCB_V03
+	sts	PortSET_PWM4_ENa,PIN_PWM4En_Set
+	sbrc	F_PCB_V03,PCB_V03
+	sts	PortSET_PWM4_ENb,PIN_PWM4En_Set
 
-;* ------------------------------------------------------------------------
-;*  Function  :TimerC0_CCC - HighLevel
-;*  Purpose   :Disable Current Driver for Ch4
-;*  Arguments :-
-;*  Uses      :-
-;*  Returns   :-
-;* ------------------------------------------------------------------------
-
-TimerC0_CCC:
-	sts	PortCLR_PWM4_EN_,PIN_PWM4En_Clr
 	reti
 
 ;* ------------------------------------------------------------------------
@@ -14033,17 +14260,17 @@ No_Int:
 ;*  Lookup Tables:
 ;* ------------------------------------------------------------------------
 
-BuckCapPins_:	; MoodspotIII <21010603, Pins On HF, MF, LF, Pins Off HF, MF, LF
-	.db	0,(1<<Pin_FRQ1_0_),(1<<Pin_FRQ1_1_)|(1<<Pin_FRQ1_0_),(1<<Pin_FRQ1_1_)|(1<<Pin_FRQ1_0_),(1<<Pin_FRQ1_1_),0
+BuckCapPinsa:	; MoodspotIII <21010603, Pins On HF, MF, LF, Pins Off HF, MF, LF
+	.db	0,(1<<Pin_FRQ1_0a),(1<<Pin_FRQ1_1a)|(1<<Pin_FRQ1_0a),(1<<Pin_FRQ1_1a)|(1<<Pin_FRQ1_0a),(1<<Pin_FRQ1_1a),0
 	.db	0,(1<<Pin_FRQ2_0),(1<<Pin_FRQ2_1)|(1<<Pin_FRQ2_0),(1<<Pin_FRQ2_1)|(1<<Pin_FRQ2_0),(1<<Pin_FRQ2_1),0
 	.db	0,(1<<Pin_FRQ3_0),(1<<Pin_FRQ3_1)|(1<<Pin_FRQ3_0),(1<<Pin_FRQ3_1)|(1<<Pin_FRQ3_0),(1<<Pin_FRQ3_1),0
-	.db	0,(1<<Pin_FRQ4_0_),(1<<Pin_FRQ4_1_)|(1<<Pin_FRQ4_0_),(1<<Pin_FRQ4_1_)|(1<<Pin_FRQ4_0_),(1<<Pin_FRQ4_1_),0
+	.db	0,(1<<Pin_FRQ4_0a),(1<<Pin_FRQ4_1a)|(1<<Pin_FRQ4_0a),(1<<Pin_FRQ4_1a)|(1<<Pin_FRQ4_0a),(1<<Pin_FRQ4_1a),0
 
-BuckCapPins:	; MoodspotIII >=21010603, Pins On HF, MF, LF, Pins Off HF, MF, LF
-	.db	0,(1<<Pin_FRQ1_0),(1<<Pin_FRQ1_1)|(1<<Pin_FRQ1_0),(1<<Pin_FRQ1_1)|(1<<Pin_FRQ1_0),(1<<Pin_FRQ1_1),0
+BuckCapPinsb:	; MoodspotIII >=21010603, Pins On HF, MF, LF, Pins Off HF, MF, LF
+	.db	0,(1<<Pin_FRQ1_0b),(1<<Pin_FRQ1_1b)|(1<<Pin_FRQ1_0b),(1<<Pin_FRQ1_1b)|(1<<Pin_FRQ1_0b),(1<<Pin_FRQ1_1b),0
 	.db	0,(1<<Pin_FRQ2_0),(1<<Pin_FRQ2_1)|(1<<Pin_FRQ2_0),(1<<Pin_FRQ2_1)|(1<<Pin_FRQ2_0),(1<<Pin_FRQ2_1),0
 	.db	0,(1<<Pin_FRQ3_0),(1<<Pin_FRQ3_1)|(1<<Pin_FRQ3_0),(1<<Pin_FRQ3_1)|(1<<Pin_FRQ3_0),(1<<Pin_FRQ3_1),0
-	.db	0,(1<<Pin_FRQ4_0),(1<<Pin_FRQ4_1)|(1<<Pin_FRQ4_0),(1<<Pin_FRQ4_1)|(1<<Pin_FRQ4_0),(1<<Pin_FRQ4_1),0
+	.db	0,(1<<Pin_FRQ4_0b),(1<<Pin_FRQ4_1b)|(1<<Pin_FRQ4_0b),(1<<Pin_FRQ4_1b)|(1<<Pin_FRQ4_0b),(1<<Pin_FRQ4_1b),0
 
 DimCurve:
 	.db	0,	0,	0,	8,	0,	24,	0,	53,	0,	92,	0,	137,	0,	188,	0,	245,	1,	51,	1,	118,	1,	189,	2,	7,	2,	86,	2,	168,	2,	254,	3,	87
