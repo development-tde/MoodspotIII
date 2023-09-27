@@ -1,19 +1,19 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V2.2 Bootloader V4.0
-;*  File      :	MoodspotIII_V2.2_V4.0.asm
+;*  Version   :	Application V3.0 Bootloader V4.1
+;*  File      :	MoodspotIII_V3.0_V4.1.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
 ;*  Purpose   :	-
 ;*  Created   :	2021
-;*  Modified  :	2022
+;*  Modified  :	2023
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
-.equ	FW_Major=2
-.equ	FW_Minor=2
+.equ	FW_Major=3
+.equ	FW_Minor=0
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -23,7 +23,7 @@
 #define Application
 #define Bootloader
 
-;#define CRC_Off
+#define CRC_Off
 ;#define TESTING
 ;#define NoLEDRed
 ;#define NoLEDGreen
@@ -31,7 +31,6 @@
 ;#define TableFromFlash
 ;#define WRGBtable_V0_1_0		; World Forum Den Haag versie 25W
 ;#define WRGBtable_V27_1_0		; Versie 35W
-;#define Table_V20_1_0			; Versie WD2400
 
 ;#define MeasureTWTable
 
@@ -58,6 +57,9 @@
 ;*	Internal Temp limits updated
 ;* V2.2	MCP4725A0/A1/A2/A3 supported
 ;*	Bug: Blink_GreenDatafail
+;* V4.0	Compatible with Extended Table
+;*	Table from Flash possible
+;*	WD3000 EmmiterTable added (From Flash)
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -65,6 +67,7 @@
 ;*
 ;* 0= 25W WRGB (LE3543RGBW37)
 ;* 27= 35W WRGB (LE3543RGBW37 8W/mK PCB)
+;* 20= WD3000 (35W), Table from Flash
 ;*
 ;* ------------------------------------------------------------------------
 
@@ -496,8 +499,8 @@
 .def	F_ADCok=R18
 .equ	ADCok=2
 
-.def	F_TWChangeOver=R18		; 
-.equ	TWChangeOver=3
+.def	F_DacError=R18
+.equ	DacError=3
 
 .def	F_QualityMode=R18		; Device is in Quality Mode, LED output according to communication quality
 .equ	QualityMode=4
@@ -604,8 +607,9 @@
 .def	F_PCB_V03=R22
 .equ	PCB_V03=4
 
-.def	F_DacError=R22
-.equ	DacError=5
+.def	F_Parallel=R22
+.equ	Parallel=5
+
 
 ;* ------------------------------------------------------------------------
 ;*  Timer Equates:
@@ -641,45 +645,45 @@
 ;*  I2C Slaves:
 ;* ------------------------------------------------------------------------
 
-.equ	Slave_TCA9555=$40
-.equ	Slave_MCP4725A0_Ch1=$C0
-.equ	Slave_MCP4725A0_Ch2=$C2
-.equ	Slave_MCP4725A1_Ch1=$C4
-.equ	Slave_MCP4725A1_Ch2=$C6
-.equ	Slave_MCP4725A2_Ch1=$C8
-.equ	Slave_MCP4725A2_Ch2=$CA
-.equ	Slave_MCP4725A3_Ch1=$CC
-.equ	Slave_MCP4725A3_Ch2=$CE
+.equ	Slave_TCA9555=0x40
+.equ	Slave_MCP4725A0_Ch1=0xC0
+.equ	Slave_MCP4725A0_Ch2=0xC2
+.equ	Slave_MCP4725A1_Ch1=0xC4
+.equ	Slave_MCP4725A1_Ch2=0xC6
+.equ	Slave_MCP4725A2_Ch1=0xC8
+.equ	Slave_MCP4725A2_Ch2=0xCA
+.equ	Slave_MCP4725A3_Ch1=0xCC
+.equ	Slave_MCP4725A3_Ch2=0xCE
 
 ;* ------------------------------------------------------------------------
 ;*  IO Expander Registers:
 ;* ------------------------------------------------------------------------
 
-.equ	IOExp_In0=$00
-.equ	IOExp_In1=$01
-.equ	IOExp_Out0=$02
-.equ	IOExp_Out1=$03
-.equ	IOExp_PolInv0=$04
-.equ	IOExp_PolInv1=$05
-.equ	IOExp_Config0=$06
-.equ	IOExp_Config1=$07
+.equ	IOExp_In0=0x00
+.equ	IOExp_In1=0x01
+.equ	IOExp_Out0=0x02
+.equ	IOExp_Out1=0x03
+.equ	IOExp_PolInv0=0x04
+.equ	IOExp_PolInv1=0x05
+.equ	IOExp_Config0=0x06
+.equ	IOExp_Config1=0x07
 
 ;* ------------------------------------------------------------------------
 ;*  UNIO:
 ;* ------------------------------------------------------------------------
 
-.equ	UNIO_Slave=$A0
-.equ	UNIO_Start=$55
+.equ	UNIO_Slave=0xA0
+.equ	UNIO_Start=0x55
 
-.equ	UNIO_C_READ=$03
-.equ	UNIO_C_CRRD=$06
-.equ	UNIO_C_WRITE=$6C
-.equ	UNIO_C_WREN=$96
-.equ	UNIO_C_WRDI=$91
-.equ	UNIO_C_RDSR=$05
-.equ	UNIO_C_WRSR=$6E
-.equ	UNIO_C_ERAL=$6D
-.equ	UNIO_C_SETAL=$67
+.equ	UNIO_C_READ=0x03
+.equ	UNIO_C_CRRD=0x06
+.equ	UNIO_C_WRITE=0x6C
+.equ	UNIO_C_WREN=0x96
+.equ	UNIO_C_WRDI=0x91
+.equ	UNIO_C_RDSR=0x05
+.equ	UNIO_C_WRSR=0x6E
+.equ	UNIO_C_ERAL=0x6D
+.equ	UNIO_C_SETAL=0x67
 
 ;* ------------------------------------------------------------------------
 ;*  Registers:
@@ -742,9 +746,6 @@ DeviceID1:	.BYTE 1		;
 DeviceID0:	.BYTE 1		; DeviceID number lowest byte
 ReplyBuffer_:.BYTE 18		; Remainder of Command Reply Buffer
 
-PCBRevision:.BYTE 1
-PCBVariant:	.BYTE 1
-
 DriverID3:	.BYTE 1		; Associated DriverID number highest byte
 DriverID2:	.BYTE 1		;
 DriverID1:	.BYTE 1		;
@@ -799,11 +800,15 @@ SIG60_Reg1:	.BYTE 1
 SIG60_Reg1_:.BYTE 1
 
 DeviceMode:	.BYTE 1		; Mode setting 0= M1, 1= M2 .. 
-MaximumOutput:.BYTE 1
 MaximumOutput_:.BYTE 1
 
-SettingsFlags:.BYTE 1
-.equ	CCT6500K=0
+ModeType:	.BYTE 1
+ModeFlagsH:	.BYTE 1
+ModeFlagsL:	.BYTE 1
+.equ	ModeTunable=0	; TunableWhite Mode
+.equ	ModeChangeOver=1	; Crossover Mode
+.equ	ModeParallel=2	; Ch1/2 & Ch3/4 Parallel Mode
+.equ	ModeNoTempComp=3	; No ColorMix Temperature Compensation
 
 SwitchMode:	.BYTE 1
 SwitchTimeout:.BYTE 1
@@ -836,32 +841,29 @@ RX_yh:	.BYTE 1
 TX_yl:	.BYTE 1
 TX_yh:	.BYTE 1
 
-Vin:	.BYTE 1
 VinL:	.BYTE 1
 
 PowerChannel:.BYTE 1
 
 ADC_Vch1H:	.BYTE 1
 ADC_Vch1L:	.BYTE 1
-Ch1_DAC:	.BYTE 1
+Ch1_DACH:	.BYTE 1
 Ch1_Power:	.BYTE 1			; Power in (W)*6
 
 ADC_Vch2H:	.BYTE 1
 ADC_Vch2L:	.BYTE 1
-Ch2_DAC:	.BYTE 1
+Ch2_DACH:	.BYTE 1
 Ch2_Power:	.BYTE 1			; Power in (W)*6
 
 ADC_Vch3H:	.BYTE 1
 ADC_Vch3L:	.BYTE 1
-Ch3_DAC:	.BYTE 1
+Ch3_DACH:	.BYTE 1
 Ch3_Power:	.BYTE 1			; Power in (W)*6
 
 ADC_Vch4H:	.BYTE 1
 ADC_Vch4L:	.BYTE 1
-Ch4_DAC:	.BYTE 1
+Ch4_DACH:	.BYTE 1
 Ch4_Power:	.BYTE 1			; Power in (W)*6
-
-Power:	.BYTE 1			; Power in (W)*6
 
 ADC_Vch10:	.BYTE 1
 Vch1H:	.BYTE 1
@@ -903,8 +905,6 @@ ClearOutputShortCount0:.BYTE 1
 ADC_LedTempH:.BYTE 1
 ADC_LedTempL:.BYTE 1
 ADC_LedTemp0:.BYTE 1
-LedTemp:	.BYTE 1
-MaxLedTemp:	.BYTE 1
 
 ADCLedThresholdTempH:.BYTE 1
 ADCLedThresholdTempL:.BYTE 1
@@ -919,8 +919,6 @@ ADC_IntNTC2TempL:.BYTE 1
 ADC_IntNTC2Temp0:.BYTE 1
 IntTemp1:	.BYTE 1
 IntTemp2:	.BYTE 1
-IntTemp:	.BYTE 1
-MaxIntTemp:	.BYTE 1
 
 ADC_OffsetH:.BYTE 1
 ADC_OffsetL:.BYTE 1
@@ -998,10 +996,8 @@ DAC1_L:	.BYTE 1		;
 DAC2_H:	.BYTE 1		; Ch2 DAC Setting
 DAC2_L:	.BYTE 1		;
 
-Ch12XO_DacH:.BYTE 1
-Ch12XO_DacL:.BYTE 1
-Ch34XO_DacH:.BYTE 1
-Ch34XO_DacL:.BYTE 1
+XO_DacH:	.BYTE 1
+XO_DacL:	.BYTE 1
 
 Ch1_MFHFCompFactorH:.BYTE 1
 Ch1_MFHFCompFactorL:.BYTE 1
@@ -1132,7 +1128,6 @@ LastSequenceID:.BYTE 1
 SequenceCount1:.BYTE 1
 SequenceCount0:.BYTE 1
 SequenceCount_:.BYTE 1
-ComQuality100:.BYTE 1
 ComQuality255:.BYTE 1
 
 StatusByte:	.BYTE 1
@@ -1210,6 +1205,80 @@ PcbTemp1002:.BYTE 1
 PcbTemp1001:.BYTE 1
 PcbTemp1000:.BYTE 1
 
+MonitorArray:.BYTE 1			; Dummy
+M_Vin:	.BYTE 1			; RefID 1
+M_Current:	.BYTE 1			; RefID 2
+M_LedTemp:	.BYTE 1			; RefID 3
+M_IntTemp:	.BYTE 1			; RefID 4
+M_Ch1Temp:	.BYTE 1			; RefID 5
+M_Ch2Temp:	.BYTE 1			; RefID 6
+M_HWVariant:.BYTE 1			; RefID 7
+M_PCBRevision:.BYTE 1			; RefID 8
+M_MfgYear:	.BYTE 1			; RefID 9
+M_MfgWeek:	.BYTE 1			; RefID 10
+M_PWMVoltage:.BYTE 1			; RefID 11
+M_MaxLedTemp:.BYTE 1			; RefID 12
+M_MaxIntTemp:.BYTE 1			; RefID 13
+M_MaxCh1Temp:.BYTE 1			; RefID 14
+M_MaxCh2Temp:.BYTE 1			; RefID 15
+M_EmitterRevision_:.BYTE 1		; RefID 16
+M_SupplyVoltageF1:.BYTE 1		; RefID 17
+M_SupplyVoltageF2:.BYTE 1		; RefID 18
+M_ComQuality100:.BYTE 1			; RefID 19
+M_PowerDiv20:.BYTE 1			; RefID 20
+M_Status:	.BYTE 1			; RefID 21
+M_PowerDiv6:.BYTE 1			; RefID 22
+M_Output:	.BYTE 1			; RefID 23
+M_PowerDiv3:.BYTE 1			; RefID 24
+M_ActiveContacts:.BYTE 1		; RefID 25
+M_OutputPower:.BYTE 1			; RefID 26
+M_OutputsActive:.BYTE 1			; RefID 27
+M_InputsActive:.BYTE 1			; RefID 28
+M_OutputCurrentMax:.BYTE 1		; RefID 29
+M_ForwardVoltage1:.BYTE 1		; RefID 30
+M_ForwardVoltage2:.BYTE 1		; RefID 31
+M_UpTime:	.BYTE 1			; RefID 32
+M_OnTimeCh1:.BYTE 1			; RefID 33
+M_OnTimeCh2:.BYTE 1			; RefID 34
+M_OnTime:	.BYTE 1			; RefID 35
+
+ConfigArray:.BYTE 1			; Dummy
+CurrentSet:	.BYTE 1			; RefID 1
+PWMMode:	.BYTE 1			; RefID 2
+Bitrate:	.BYTE 1			; RefID 3
+C_PWMVoltage:.BYTE 1			; RefID 4
+PWMFrequency10:.BYTE 1			; RefID 5
+AUX1Preset:	.BYTE 1			; RefID 6
+AUX2Preset:	.BYTE 1			; RefID 7
+AUX3Preset:	.BYTE 1			; RefID 8
+AUX4Preset:	.BYTE 1			; RefID 9
+FadeUp:	.BYTE 1			; RefID 10
+FadeDown:	.BYTE 1			; RefID 11
+NTC1TempProtect:.BYTE 1			; RefID 12
+NTC2TempProtect:.BYTE 1			; RefID 13
+CCTColorRange:.BYTE 1			; RefID 14
+ChannelSwap2:.BYTE 1			; RefID 15
+ChannelSwap4:.BYTE 1			; RefID 16
+DMXFail8:	.BYTE 1			; RefID 17
+DMXFail5:	.BYTE 1			; RefID 18
+MergerMode:	.BYTE 1			; RefID 19
+Address:	.BYTE 1			; RefID 20
+StationNumber:.BYTE 1			; RefID 21
+PWMFrequency16:.BYTE 1			; RefID 22
+WDTWCrossover:.BYTE 1			; RefID 23
+DMXFail2:	.BYTE 1			; RefID 24
+FadeTime:	.BYTE 1			; RefID 25
+MaximumOutput:.BYTE 1			; RefID 26
+OutputVoltage:.BYTE 1			; RefID 27
+DMXFail11:	.BYTE 1			; RefID 28
+CurvedLineair:.BYTE 1			; RefID 29
+OVP:	.BYTE 1			; RefID 30
+Control:	.BYTE 1			; RefID 31
+TTWCCTColorRange:.BYTE 1		; RefID 32
+Contact1Mapping:.BYTE 1			; RefID 33
+FilterMode:	.BYTE 1			; RefID 34
+C_DimCurve:	.BYTE 1			; RefID 35
+
 ;* ------------------------------------------------------------------------
 
 ExternProdData:.BYTE 16		; Maintain the following Order until SRAM End!!
@@ -1223,7 +1292,7 @@ EmitterMaxItwL:.BYTE 1		;
 EmitterMaxT:.BYTE 1		; 6= Emitter Maximum Temperature
 EmitterMaxP:.BYTE 1		; 7= Emitter Maximum Power
 
-EmitterSens:.BYTE 1		; 8= TW Sensitivity Correction
+TWSens:	.BYTE 1		; 8= TW Sensitivity Correction
 
 SensCh1:	.BYTE 1		; 9= RGBW Sensitivity Correction
 SensCh2:	.BYTE 1		;
@@ -1272,15 +1341,50 @@ CCTstartL:	.BYTE 1		;
 CCTendH:	.BYTE 1		; 45= CCT Table End
 CCTendL:	.BYTE 1		;
 
-Reserved:	.BYTE 18
+DefaultMode:.BYTE 1		;
+IdentifyChannel:.BYTE 1		;
+
+Reserved:	.Byte 16
 
 TableCh1:	.BYTE 256
 TableCh2:	.BYTE 256
 TableCh3:	.BYTE 256
 TableCh4:	.BYTE 256
 
-TableCRCH:	.BYTE 1
-TableCRCL:	.BYTE 1
+Key:	.BYTE 2		; If Key= 0xAB, 0xBA, Then Table is Extended
+
+MonitorDef:	.BYTE 32
+ConfigDef:	.BYTE 32
+
+ModeDefM1:	.BYTE 4		; ModeType, NrChannels<<4|NrOutputs, ModeFlags(16bit)
+; ModeType:
+; 0= Not Defined
+; 1= 1:1 Mode
+; 2= Master + 1:1 Mode
+; 3= TW Mode
+; 4= WD Mode
+; 5= Special1
+; 6= Special2
+; 7= Special3
+
+ModeDefM2:	.BYTE 4
+ModeDefM3:	.BYTE 4
+ModeDefM4:	.BYTE 4
+ModeDefM5:	.BYTE 4
+ModeDefM6:	.BYTE 4
+ModeDefM7:	.BYTE 4
+ModeDefM8:	.BYTE 4
+ModeDefM9:	.BYTE 4
+ModeDefM10:	.BYTE 4
+ModeDefM11:	.BYTE 4
+ModeDefM12:	.BYTE 4
+ModeDefM13:	.BYTE 4
+ModeDefM14:	.BYTE 4
+ModeDefM15:	.BYTE 4
+ModeDefM16:	.BYTE 4
+
+TableCRC2H:	.BYTE 1
+TableCRC2L:	.BYTE 1
 
 SRAM_END:	.BYTE 1		; Dummy byte indicating end of SRAM definitions
 
@@ -1307,11 +1411,6 @@ EEPROM_Log:.BYTE 32*24		;
 
 .equ	EmitterEEPROM_ProductionDataOld=0x0000
 .equ	EmitterEEPROM_Parameters=0x0010
-.equ	EmitterEEPROM_TableCh1=0x0050
-.equ	EmitterEEPROM_TableCh2=0x0150
-.equ	EmitterEEPROM_TableCh3=0x0250
-.equ	EmitterEEPROM_TableCh4=0x0350
-.equ	EmitterEEPROM_CRC=0x0450
 .equ	EmitterEEPROM_ProductionData=0x0600
 
 #ifdef Application
@@ -1469,20 +1568,19 @@ Reset:
 	call	Init_IOExpander
 	call	IOExpander_Read
 
-	lds	Reg0,IOExp_InReg0
-	andi	Reg0,$0F
-	inc	Reg0
-	sts	PCBVariant,Reg0
+	lds	Reg0,IOExp_InReg0		;
+	andi	Reg0,0x0F			;
+	sts	M_HWVariant,Reg0		;
 
 	lds	Reg0,IOExp_InReg0
 	swap	Reg0
-	andi	Reg0,$0F
+	andi	Reg0,0x0F
 	inc	Reg0
 	cpi	Reg0,4			; PCB Rev6 was erroneously Rev4..
 	brne	Store_PCBRevision		;
 	ldi	Reg0,6			;
 Store_PCBRevision:				;
-	sts	PCBRevision,Reg0
+	sts	M_PCBRevision,Reg0
 
 	cpi	Reg0,3
 	brcs	PCB_Old
@@ -1504,25 +1602,15 @@ PCB_Old:
 #ifdef TableFromFlash
 	ldi	zh,high(2*EmitterTable)
 	ldi	zl,low(2*EmitterTable)
-
-	ldi	yh,high(EmitterType)
-	ldi	yl,low(EmitterType)
-
-	ldi	Reg1,high(64+(4*256)+2)
-	ldi	Reg0,low(64+(4*256)+2)
-CopyEmitter:
-	lpm	Reg2,z+
-	st	y+,Reg2
-	sbiw	Reg1:Reg0,1
-	cp	Reg0,Zero
-	cpc	Reg1,Zero
-	brne	CopyEmitter
+	call	ReadTableFromFlash
 
 	cbr	F_TableError,(1<<TableError)
 
-	lds	Reg1,EmitterType
-	rjmp	SetDeviceType
-#endif
+	lds	Reg0,EmitterType
+	tst	Reg0
+	brne	SetDeviceType
+	ldi	Reg0,MoodspotIIIwf
+#else
 
 	sts	EmitterRevision,FF
 	sts	TableRevision,FF
@@ -1533,24 +1621,87 @@ CopyEmitter:
 	ldi	Reg1,DeviceTypeError
 	sts	DeviceType,Reg1	
 
-	call	CheckEmitterCRC
-	cpse	Reg0,Zero
+	call	CheckEmitterCRC		; If CRC= Ok, Emmitter is present
+	tst	Reg0			;
+	breq	EmitterTableOk		;
+
+	lds	Reg0,M_HWVariant		; Get HWVariant
+	tst	Reg0			;
+	breq	End_DeviceType		; If zero, no Alternative from Flash is defined
+
+	cpi	Reg0,1			; Variant1= WD3000
+	breq	TableWD3000
+
+;	cpi	Reg0,2			; Variant2
+;	breq	Table_Variant2
+
+;	cpi	Reg0,3			; Variant3
+;	breq	Table_Variant3
+
+;	cpi	Reg0,4			; Variant4
+;	breq	Table_Variant4
+
+;	cpi	Reg0,5			; Variant5
+;	breq	Table_Variant5
+
+;	cpi	Reg0,6			; Variant6
+;	breq	Table_Variant6
+
+;	cpi	Reg0,7			; Variant7
+;	breq	Table_Variant7
+
 	rjmp	End_DeviceType
 
+TableWD3000:				; Variant1= WD3000
+	ldi	zh,high(2*WD3000_EmitterTable)
+	ldi	zl,low(2*WD3000_EmitterTable)
+	call	ReadTableFromFlash
+	rjmp	EmitterTableOk
+
+Table_Variant2:				; Variant2= ???
+;	ldi	zh,high(2*xxxx_EmitterTable)
+;	ldi	zl,low(2*xxxx_EmitterTable)
+	call	ReadTableFromFlash
+	rjmp	EmitterTableOk
+
+Table_Variant3:				; Variant3= ???
+;	ldi	zh,high(2*xxxx_EmitterTable)
+;	ldi	zl,low(2*xxxx_EmitterTable)
+	call	ReadTableFromFlash
+	rjmp	EmitterTableOk
+
+Table_Variant4:				; Variant4= ???
+;	ldi	zh,high(2*xxxx_EmitterTable)
+;	ldi	zl,low(2*xxxx_EmitterTable)
+	call	ReadTableFromFlash
+
+Table_Variant5:				; Variant5= ???
+;	ldi	zh,high(2*xxxx_EmitterTable)
+;	ldi	zl,low(2*xxxx_EmitterTable)
+	call	ReadTableFromFlash
+
+Table_Variant6:				; Variant6= ???
+;	ldi	zh,high(2*xxxx_EmitterTable)
+;	ldi	zl,low(2*xxxx_EmitterTable)
+	call	ReadTableFromFlash
+
+Table_Variant7:				; Variant7= ???
+;	ldi	zh,high(2*xxxx_EmitterTable)
+;	ldi	zl,low(2*xxxx_EmitterTable)
+
+
+EmitterTableOk:
 	cbr	F_TableError,(1<<TableError)
 
-	ldi	Reg1,MoodspotIIIwf
-	lds	Reg0,EmitterType
-	tst	Reg0
-	breq	SetDeviceType
+	lds	Reg0,EmitterType		;
+	tst	Reg0			;
+	brne	SetDeviceType		;
 
-	cpi	Reg0,MoodspotIII
-	brcs	End_DeviceType
-
-	mov	Reg1,Reg0
+	ldi	Reg0,MoodspotIIIwf		; EmmiterType 0= MoodspotIIIwf (0x1A)
+#endif
 
 SetDeviceType:
-	sts	DeviceType,Reg1	
+	sts	DeviceType,Reg0	
 End_DeviceType:
 
 ;* ------------------------------------------------------------------------
@@ -1570,7 +1721,7 @@ End_DeviceType:
 	ld	Reg0,z+
 	sts	DeviceID2,Reg0
 	ld	Reg0,z
-	ori	Reg0,$80
+	ori	Reg0,0x80
 	sts	DeviceID3,Reg0
 
 ;* ------------------------------------------------------------------------
@@ -1694,7 +1845,7 @@ End_LogPage:
 	clr	Reg1			;
 	call	Set_DAC2_			;
 
-	ldi	Reg0,$01
+	ldi	Reg0,0x01
 	sts	IZIChannelsFail,Reg0
 
 	sbr	F_DataFail,(1<<DataFail)	; Set flag: DataFail	
@@ -1783,9 +1934,22 @@ Switch_GoTestMode:
 	rjmp	Switch_GoTestMode__
 	
 	sbr	F_TestMode,(1<<TestMode)	; Set Flag: TestMode
-	cbr	F_TWChangeOver,(1<<TWChangeOver)	; Clear Flag: TWChangeOver
 	cbr	F_TunableMode,(1<<TunableMode)	; Clear Flag: TunableMode
-	call	CalculateMaxCurrent
+
+	sts	DIM_Ch1_Filt_H,Zero		; Clear all Filters
+	sts	DIM_Ch1_Filt_L,Zero		;
+	sts	DIM_Ch2_Filt_H,Zero		;
+	sts	DIM_Ch2_Filt_L,Zero		;
+	sts	DIM_Ch3_Filt_H,Zero		;
+	sts	DIM_Ch3_Filt_L,Zero		;
+	sts	DIM_Ch4_Filt_H,Zero		;
+	sts	DIM_Ch4_Filt_L,Zero		;
+
+	lds	Reg1,ModeFlagsL
+	cbr	Reg1,(1<<ModeChangeOver)
+	sts	ModeFlagsL,Reg1
+
+;	call	CalculateMaxCurrent
 
 	clr	Reg0			; Set TestChannel= 0
 Switch_GoTestMode__:
@@ -1810,8 +1974,8 @@ Switch_FactoryDefault:
 	call	DefaultMaxTemp
 	call	SetDeviceModes
 	call	CalculateMaxCurrent
+	call	Init_PWMTimers
 	call	Clear_Text
-	call	Init_PWMtimers
 End_SwitchHandler:
 
 ;* ------------------------------------------------------------------------
@@ -1832,21 +1996,21 @@ End_SwitchHandler:
 	ld	Reg0,z			; Save Channels/Fail byte
 	sts	IZIChannelsFail,Reg0		;
 
-	andi	Reg0,$03
+	andi	Reg0,0x03
 	brne	END_CopyIZIdata_
 
 	adiw	zh:zl,5
 
 	lds	Reg0,DMXaddressH		; Add IZI start address
 	lsr	Reg0			;
-	andi	Reg0,$3F			; 
+	andi	Reg0,0x3F			; 
 	add	zl,Reg0			;
 	adc	zh,Zero			;
 
 	ldi	yl,low(DMX_Ch1)		; Output pointer
 	ldi	yh,high(DMX_Ch1)		;
 	lds	Reg1,NrChannels		; Copy IZI data channels
-	rcall	BufferCopy
+	call	BufferCopy
 
 	sbr	F_LEDdata,(1<<LEDdata)		; Set Flag: LEDdata
 	ldi	Reg0,Data_Timeout		; Reset Timeout Counter
@@ -1879,13 +2043,13 @@ IZIDMX_SegmentLoop:
 	ld	Reg0,z+			; Get next Address LowByte
 	add	yl,Reg0			; Add to Output Pointer
 	mov	Reg0,Reg1			;
-	andi	Reg0,$01			;
+	andi	Reg0,0x01			;
 	adc	yh,Reg0			;
 
 	subi	Reg2,(256-2)		; 2 bytes read
 
 	lsr	Reg1			;
-	andi	Reg1,$7F			; Reg1 is next DMX/offset location
+	andi	Reg1,0x7F			; Reg1 is next DMX/offset location
 
 IZIDMX_DataLoop:
 	cp	Reg2,Reg3			; Check for End of Frame
@@ -1907,8 +2071,8 @@ Address_Ok:					;
 	rjmp	IZIDMX_DataLoop
 
 END_DecodeIZIDMXdata_:
-	rcall	SetPCcontrol
-	rcall	SetPCcontrolTimeout
+	call	SetPCcontrol
+	call	SetPCcontrolTimeout
 
 	sbr	F_CopyDMXchannels,(1<<CopyDMXchannels); Set Flag: CopyDMXchannels
 END_DecodeIZIDMXdata:
@@ -1926,7 +2090,7 @@ END_DecodeIZIDMXdata:
 	ldi	zh,high(DMXBuffer)
 
 	lds	Reg1,DMXaddressH		; Add DMX start address
-	andi	Reg1,$01			;
+	andi	Reg1,0x01			;
 	lds	Reg0,DMXaddressL		;
 	add	zl,Reg0			;
 	adc	zh,Reg1			;
@@ -1934,7 +2098,7 @@ END_DecodeIZIDMXdata:
 	ldi	yl,low(DMX_Ch1)
 	ldi	yh,high(DMX_Ch1)
 	lds	Reg1,NrChannels		; Copy DMX data channels
-	rcall	BufferCopy
+	call	BufferCopy
 
 	sbr	F_LEDdata,(1<<LEDdata)		; Set Flag: LEDdata
 	ldi	Reg0,Data_Timeout		; Reset Timeout Counter
@@ -1978,24 +2142,24 @@ WriteSIG60:
 	call	IOExpander_Write		;
 
 	ldi	Reg0,1			; Wait 1us
-	rcall	Wait1us			;
+	call	Wait1us			;
 
-	ldi	Reg0,$05
+	ldi	Reg0,0x05
 	sts	USARTD0_DATA,Reg0		; Send data to SIG60
-	rcall	USARTD0_UDREIF		; Wait for USART Data Register Empty
+	call	USARTD0_UDREIF		; Wait for USART Data Register Empty
 
 	sts	USARTD0_DATA,Reg2		; Send Reg0 data to SIG60
-	rcall	USARTD0_UDREIF		; Wait for USART Data Register Empty
+	call	USARTD0_UDREIF		; Wait for USART Data Register Empty
 
-	ldi	Reg0,$15
+	ldi	Reg0,0x15
 	sts	USARTD0_DATA,Reg0		; Send data to SIG60
-	rcall	USARTD0_UDREIF		; Wait for USART Data Register Empty
+	call	USARTD0_UDREIF		; Wait for USART Data Register Empty
 
 	ldi	Reg0,USART_TXCIF_bm		; Clear TXCIF
 	sts	USARTD0_STATUS,Reg0		;
 
 	sts	USARTD0_DATA,Reg3		; Send Reg1 data to SIG60
-	rcall	USARTD0_TXCIF		; Wait for USART Transmit Complete
+	call	USARTD0_TXCIF		; Wait for USART Transmit Complete
 
 Write_Sig60_ReadByte:				
 	lds	Reg0,USARTD0_DATA		; Empty read Buffers
@@ -2003,7 +2167,7 @@ Write_Sig60_ReadByte:
 	clr	Reg1			;
 Write_Sig60_ReadRegister:			;
 	ldi	Reg0,4			;
-	rcall	Wait1us			;
+	call	Wait1us			;
 					;
 	lds	Reg0,USARTD0_STATUS		;
 	sbrc	Reg0,USART_RXCIF_bp		;
@@ -2012,16 +2176,16 @@ Write_Sig60_ReadRegister:			;
 	brne	Write_Sig60_ReadRegister	;
 
 
-	ldi	Reg0,$0D			; Read back Register0
+	ldi	Reg0,0x0D			; Read back Register0
 	ldi	Reg1,USART_TXCIF_bm		;
 	sts	USARTD0_STATUS,Reg1		; Clear TXCIF
 	sts	USARTD0_DATA,Reg0		; Send data
-	rcall	USARTD0_TXCIF		; Wait for USART Transmit Complete
+	call	USARTD0_TXCIF		; Wait for USART Transmit Complete
 
 	clr	Reg1
 Write_SIG60Wait:
 	ldi	Reg0,4
-	rcall	Wait1us
+	call	Wait1us
 
 	lds	Reg0,USARTD0_STATUS
 	sbrc	Reg0,USART_RXCIF_bp
@@ -2129,7 +2293,7 @@ CheckTypeID:
 	cp	Reg0,Reg2			;
 	breq	CheckUnicastCommand		;
 
-	ori	Reg2,$80			; Check if command is Device Groupcast
+	ori	Reg2,0x80			; Check if command is Device Groupcast
 	cp	Reg0,Reg2			;
 	breq	CheckGroupcastCommand		;
 
@@ -2198,7 +2362,7 @@ GetUnicastCommand:
 	ld	Reg0,z+			; Get first Argument
 
 ;* ------------------------------------------------------------------------
-;*  $00 NULL Command:
+;*  0x00 NULL Command:
 ;* ------------------------------------------------------------------------
 Cmd00:
 	cpi	Reg1,Command_NULL		; NULL Command
@@ -2220,7 +2384,7 @@ Cmd00End:
 ;	rcall	LEDGreenToggle		;
 
 ;* ------------------------------------------------------------------------
-;*  $01 VersionStateRequest Command:
+;*  0x01 VersionStateRequest Command:
 ;* ------------------------------------------------------------------------
 Cmd01:
 	cpi	Reg1,Command_VersionStateRequest	; Version & State Request
@@ -2229,8 +2393,8 @@ Cmd01:
 	ldi	Reg0,9			; 9 Argument bytes
 	st	y+,Reg0			;
 
-	ldi	zl,low($40FF*2)		; Bootloader Version address
-	ldi	zh,high($40FF*2)	 	;
+	ldi	zl,low(0x40FF*2)		; Bootloader Version address
+	ldi	zh,high(0x40FF*2)	 	;
 	ldi	Reg1,2
 	rcall	FlashCopy
 
@@ -2248,7 +2412,7 @@ Cmd01:
 	ser	Reg0			;
 	st	y+,Reg0			;
 
-	ldi	Reg0,StateApplication		; $01 = Application
+	ldi	Reg0,StateApplication		; 0x01 = Application
 	st	y+,Reg0			;
 
 	ldi	Reg0,Protocol_Major
@@ -2260,7 +2424,7 @@ Cmd01:
 Cmd01End:
 
 ;* ------------------------------------------------------------------------
-;*  $02 JumpToBootloader Command:
+;*  0x02 JumpToBootloader Command:
 ;* ------------------------------------------------------------------------
 Cmd02:
 	cpi	Reg1,Command_JumpToBootloader	; Jump to Bootloader
@@ -2283,7 +2447,7 @@ Check_Version:
 	cpc	Reg0,Reg3			;
 	brcc	Do_FWUpdate			; Only update if equal or larger
 
-	ldi	Reg0,nOk			; $01 = Bootload NotOK
+	ldi	Reg0,nOk			; 0x01 = Bootload NotOK
 	sts	ReplyBuffer+8,Reg0
 	rjmp	ReplyCommandFinished
 
@@ -2373,11 +2537,11 @@ Do_FWUpdate_:
 	lds	yh,CMDBuffer+12		; Get Stop address
 	lds	yl,CMDBuffer+13		;
 
-	jmp	$4100			; Jump to Bootloader Start (0x4100)
+	jmp	0x4100			; Jump to Bootloader Start (0x4100)
 Cmd02End:
 
 ;* ------------------------------------------------------------------------
-;*  $03 JumpToApplication (Reset) Command:
+;*  0x03 JumpToApplication (Reset) Command:
 ;* ------------------------------------------------------------------------
 Cmd03:
 	cpi	Reg1,Command_JumpToApplication	; Jump to Application
@@ -2391,7 +2555,7 @@ WaitForWatchdog:
 Cmd03End:
 
 ;* ------------------------------------------------------------------------
-;*  $06 Spot On Command:
+;*  0x06 Spot On Command:
 ;* ------------------------------------------------------------------------
 Cmd06:
 	cpi	Reg1,Command_SpotOn		; SpotOn Command
@@ -2428,7 +2592,7 @@ Cmd06Stop:
 Cmd06End:
 
 ;* ------------------------------------------------------------------------
-;*  $07 LockBaudrate Command:
+;*  0x07 LockBaudrate Command:
 ;* ------------------------------------------------------------------------
 Cmd07:
 	cpi	Reg1,Command_LockBaudrate	; LockBaudrate Command
@@ -2441,7 +2605,7 @@ Cmd07:
 Cmd07End:
 
 ;* ------------------------------------------------------------------------
-;*  $08 Discover Command:
+;*  0x08 Discover Command:
 ;* ------------------------------------------------------------------------
 Cmd08:
 	cpi	Reg1,Command_Discover		; Discover Command
@@ -2493,7 +2657,7 @@ NoDiscoverReply:
 Cmd08End:
 
 ;* ------------------------------------------------------------------------
-;*  $09 Withdraw Command:
+;*  0x09 Withdraw Command:
 ;* ------------------------------------------------------------------------
 Cmd09:
 	cpi	Reg1,Command_Withdraw		; Withdraw Command
@@ -2510,7 +2674,7 @@ Cmd09:
 	rcall	BufferCopy
 
 	lds	Reg0,DMXaddressH
-	andi	Reg0,~$80			; Clear DeviceProgrammed bit
+	andi	Reg0,~0x80			; Clear DeviceProgrammed bit
 	st	y+,Reg0
 	lds	Reg0,DMXaddressL
 	st	y+,Reg0
@@ -2535,7 +2699,7 @@ Cmd09:
 Cmd09End:
 
 ;* ------------------------------------------------------------------------
-;*  $0A Identify Command:
+;*  0x0A Identify Command:
 ;* ------------------------------------------------------------------------
 Cmd0A:
 	cpi	Reg1,Command_Identify		; Identify Command
@@ -2565,7 +2729,7 @@ Cmd0A:
 Cmd0AEnd:
 
 ;* ------------------------------------------------------------------------
-;*  $0B SetAddressMode Command:
+;*  0x0B SetAddressMode Command:
 ;* ------------------------------------------------------------------------
 Cmd0B:
 	cpi	Reg1,Command_SetAddressMode	; Set Address & Mode
@@ -2573,27 +2737,11 @@ Cmd0B:
 	rjmp	Cmd0BEnd
 
 Do_Cmd0B:
-	lds	Reg4,CMDBuffer+14		; Get DeviceMode
-	ldi	Reg2,MaxModes
-	dec	Reg2
-	cp	Reg2,Reg4
-	brcc	ModeOk
-	mov	Reg4,Reg2
-ModeOk:
-	sts	DeviceMode,Reg4		;
+	lds	Reg1,CMDBuffer+14		; Get DeviceMode
+	sts	DeviceMode,Reg1		;
 
-	lds	Reg2,CMDBuffer+15		; Get DMXFail
-	sts	DataFailMode,Reg2		;
-
-	lds	Reg2,CMDBuffer+16		; Get Max Output
-	sts	MaximumOutput,Reg2		;
-
-	lds	Reg3,CMDBuffer+17		; Get CCT Range
-	lds	Reg2,SettingsFlags		;
-	cbr	Reg2,(1<<CCT6500K)		;
-	cpse	Reg3,Zero			;
-	sbr	Reg2,(1<<CCT6500K)		;
-	sts	SettingsFlags,Reg2		;
+	lds	Reg1,CMDBuffer+15		; Get DMXFail
+	sts	DataFailMode,Reg1		;
 
 	ld	Reg1,z+			; Get DriverID [23..16]
 	ld	Reg2,z+			; Get DriverID [15..8]
@@ -2603,20 +2751,65 @@ ModeOk:
 	cpc	Reg2,FF			;
 	cpc	Reg1,FF			;
 	cpc	Reg0,FF			;
-	breq	Cmd0B_Reply			;
+	breq	Do_Cmd0B_			;
 
-Do_Cmd0B_:
 	sts	DriverID3,Reg0		;
 	sts	DriverID2,Reg1		;
 	sts	DriverID1,Reg2		;
 	sts	DriverID0,Reg3		;
 
 	lds	Reg0,CMDBuffer+12		; Get Address highbyte
-	ori	Reg0,$80			; Bit7 indicates Device is programmed
+	ori	Reg0,0x80			; Bit7 indicates Device is programmed
 	sts	DMXaddressH,Reg0		;
 
 	lds	Reg0,CMDBuffer+13		; Get Address lowbyte
 	sts	DMXaddressL,Reg0		;
+
+Do_Cmd0B_:
+	lds	Reg0,Key
+	cpi	Reg0,0xAB
+	brne	Cmd0B_Old
+	lds	Reg0,Key+1
+	cpi	Reg0,0xBA
+	brne	Cmd0B_Old
+
+	lds	Reg2,CMDBuffer+7		; Get Nr. Aruments
+	subi	Reg2,8			; 8 already read
+	breq	Cmd0B_Reply
+	brcs	Cmd0B_Reply
+
+
+	ldi	yh,high(CMDBuffer+16)		; Pointer to first Config Byte
+	ldi	yl,low(CMDBuffer+16)		;
+
+	ldi	zh,high(ConfigDef)
+	ldi	zl,low(ConfigDef)
+Cmd0BLoop:
+	ld	Reg3,z+			; Get RefID
+	tst	Reg3
+	breq	Cmd0B_Reply
+
+	movw	Reg1:Reg0,zh:zl		; Save Pointer
+
+	ldi	zh,high(ConfigArray)
+	ldi	zl,low(ConfigArray)
+	add	zl,Reg3
+	adc	zh,Zero
+	ld	Reg3,y+
+	st	z,Reg3
+
+	movw	zh:zl,Reg1:Reg0		; Restore Pointer
+	dec	Reg2
+	brne	Cmd0BLoop
+
+	rjmp	Cmd0B_Reply
+	
+Cmd0B_Old:
+	lds	Reg2,CMDBuffer+16		; Get Max Output
+	sts	MaximumOutput,Reg2		;
+
+	lds	Reg2,CMDBuffer+17		; Get CCT Range
+	sts	TTWCCTColorRange,Reg2		;
 
 Cmd0B_Reply:
 	rcall	SendIZIReplyAndWait		; Send and wait for IZI-Reply to be transmitted
@@ -2629,7 +2822,7 @@ Cmd0B_Reply:
 Cmd0BEnd:
 
 ;* ------------------------------------------------------------------------
-;*  $0C MonitorRequest Command:
+;*  0x0C MonitorRequest Command:
 ;* ------------------------------------------------------------------------
 Cmd0C:
 	cpi	Reg1,Command_MonitorRequest	; Monitor Request
@@ -2637,11 +2830,19 @@ Cmd0C:
 	rjmp	Cmd0CEnd
 
 Cmd0C_:
-	ldi	Reg0,11			; 11 Argument bytes (10+Phantom byte)
-	st	y+,Reg0			;
-
-	lds	Reg0,Vin			;
-	st	y+,Reg0			;
+	ldi	Reg2,100			; Calculate Output 
+	lds	Reg1,TempDeratingH		;
+	lds	Reg0,PowerDerating		;
+	cp	Reg1,FF			;
+	cpc	Reg0,FF			;
+	breq	Cmd0COut100			;
+	mul	Reg1,Reg0			;
+	mov	Reg2,R1			;
+	mov	Reg1,R0			;
+	ldi	Reg0,100			;
+	call	Mul_8x16			;
+Cmd0COut100:				;
+	sts	M_Output,Reg2		;
 
 	ldi	Reg0,ST_Ok			; Status Ok
 	lds	Reg1,StatusCount		;
@@ -2662,49 +2863,101 @@ Cmd0C_:
 	sts	StatusIndex,Zero
 
 Cmd0CStatus:
-	st	y+,Reg0			;
+	sts	M_Status,Reg0	
 
-	lds	Reg0,ComQuality100		; Communication Quality
-	st	y+,Reg0			;
-
-	lds	Reg0,Power			; Power
-	st	y+,Reg0			;
-
-	ldi	Reg2,100			; Output 
-	lds	Reg1,TempDeratingH		;
-	lds	Reg0,PowerDerating		;
-	cp	Reg1,FF			;
-	cpc	Reg0,FF			;
-	breq	Cmd0COutRed			;
-	mul	Reg1,Reg0			;
-	mov	Reg2,R1			;
-	mov	Reg1,R0			;
-	ldi	Reg0,100			;
-	call	Mul_8x16			;
-Cmd0COutRed:				;
-	st	y+,Reg2			;
-
-	lds	Reg0,IntTemp		;
-	st	y+,Reg0			;
-
-	lds	Reg1,LedTemp		;
-	st	y+,Reg1			;
-
-	lds	Reg2,MaxIntTemp
-	cp	Reg0,Reg2
+	lds	Reg0,M_IntTemp
+	lds	Reg1,M_MaxIntTemp
+	cp	Reg0,Reg1
 	brcc	SendMaxIntTemp
-	mov	Reg0,Reg2
+	mov	Reg0,Reg1
 SendMaxIntTemp:
+	sts	M_MaxIntTemp,Reg0
+
+	lds	Reg0,M_LedTemp
+	lds	Reg1,M_MaxLedTemp
+	cp	Reg0,Reg1
+	brcc	SendMaxLedTemp
+	mov	Reg0,Reg1
+SendMaxLedTemp:
+	sts	M_MaxLedTemp,Reg0
+
+	lds	Reg0,Key
+	cpi	Reg0,0xAB
+	brne	Cmd0C_Old
+	lds	Reg0,Key+1
+	cpi	Reg0,0xBA
+	brne	Cmd0C_Old
+
+	push	yh			; Set Argument bytes later
+	push	yl			;
+	adiw	yh:yl,1			;
+
+	clr	Reg3			; Clear Counter
+
+	ldi	zh,high(MonitorDef)
+	ldi	zl,low(MonitorDef)
+Cmd0CLoop:
+	ld	Reg2,z+			; Get RefID
+	tst	Reg2
+	breq	Cmd0CLoopEnd
+
+	movw	Reg1:Reg0,zh:zl		; Save Pointer
+
+	ldi	zh,high(MonitorArray)
+	ldi	zl,low(MonitorArray)
+	add	zl,Reg2
+	adc	zh,Zero
+	ld	Reg2,z
+	st	y+,Reg2
+	inc	Reg3
+
+	movw	zh:zl,Reg1:Reg0		; Restore Pointer
+	rjmp	Cmd0CLoop
+
+Cmd0CLoopEnd:
+	lds	Reg0,StatusByte		; Add Phantom Byte
+	st	y+,Reg0			;
+	sts	StatusByte,Zero		;
+	inc	Reg3
+
+	pop	yl			; Set Argument bytes
+	pop	yh			;
+	st	y,Reg3			;
+
+	rjmp	ReplyCommandFinished
+
+Cmd0C_Old:
+	ldi	Reg0,11			; 11 Argument bytes (10+Phantom byte)
 	st	y+,Reg0			;
 
-	lds	Reg2,MaxLedTemp
-	cp	Reg1,Reg2
-	brcc	SendMaxLedTemp
-	mov	Reg1,Reg2
-SendMaxLedTemp:
-	st	y+,Reg1			;
+	lds	Reg0,M_Vin			;
+	st	y+,Reg0			;
 
-	lds	Reg0,PCBRevision		; Send PCB Revision
+	lds	Reg0,M_Status		;
+	st	y+,Reg0			;
+
+	lds	Reg0,M_ComQuality100		; Communication Quality
+	st	y+,Reg0			;
+
+	lds	Reg0,M_PowerDiv6		; Power
+	st	y+,Reg0			;
+
+	lds	Reg0,M_Output		;
+	st	y+,Reg0			;
+
+	lds	Reg0,M_IntTemp		;
+	st	y+,Reg0			;
+
+	lds	Reg0,M_LedTemp		;
+	st	y+,Reg0			;
+
+	lds	Reg0,M_MaxIntTemp
+	st	y+,Reg0			;
+
+	lds	Reg0,M_MaxLedTemp
+	st	y+,Reg0			;
+
+	lds	Reg0,M_PCBRevision		; Send PCB Revision
 	st	y+,Reg0			;
 
 	lds	Reg0,StatusByte		;
@@ -2715,14 +2968,15 @@ SendMaxLedTemp:
 Cmd0CEnd:
 
 ;* ------------------------------------------------------------------------
-;*  $0F BaseAddressMode Request Command:
+;*  0x0F BaseAddressMode Request Command:
 ;* ------------------------------------------------------------------------
 Cmd0F:
 	cpi	Reg1,Command_RequestAddressMode	; Address & Mode Request
 	brne	Cmd0FEnd
 
-	ldi	Reg0,10			; 10 Argument bytes
-	st	y+,Reg0			;
+	push	yh			; Set Argument bytes later
+	push	yl			;
+	adiw	yh:yl,1			;
 
 	ldi	zh,high(DriverID3)
 	ldi	zl,low(DriverID3)
@@ -2730,7 +2984,7 @@ Cmd0F:
 	rcall	BufferCopy
 
 	lds	Reg0,DMXaddressH
-	andi	Reg0,~$80			; Clear Device Programmed bit	
+	andi	Reg0,~0x80			; Clear Device Programmed bit	
 	st	y+,Reg0
 	lds	Reg0,DMXaddressL
 	st	y+,Reg0
@@ -2741,20 +2995,60 @@ Cmd0F:
 	lds	Reg0,DataFailMode
 	st	y+,Reg0
 
+	lds	Reg0,Key
+	cpi	Reg0,0xAB
+	brne	Cmd0F_Old
+	lds	Reg0,Key+1
+	cpi	Reg0,0xBA
+	brne	Cmd0F_Old
+
+	ldi	Reg2,8			; Init Counter
+
+	ldi	zh,high(ConfigDef)
+	ldi	zl,low(ConfigDef)
+Cmd0FLoop:
+	ld	Reg3,z+			; Get RefID
+	tst	Reg3
+	breq	Cmd0FLoopEnd
+
+	movw	Reg1:Reg0,zh:zl		; Save Pointer
+
+	ldi	zh,high(ConfigArray)
+	ldi	zl,low(ConfigArray)
+	add	zl,Reg3
+	adc	zh,Zero
+	ld	Reg3,z
+	st	y+,Reg3
+	inc	Reg2
+
+	movw	zh:zl,Reg1:Reg0		; Restore Pointer
+	rjmp	Cmd0FLoop
+
+Cmd0FLoopEnd:
+	pop	yl
+	pop	yh
+	st	y,Reg2			; Set Argument bytes
+
+	rjmp	ReplyCommandFinished
+
+Cmd0F_Old:
 	lds	Reg0,MaximumOutput
 	st	y+,Reg0
 
-	clr	Reg0
-	lds	Reg1,SettingsFlags
-	sbrc	Reg1,CCT6500K
-	ldi	Reg0,$01
+	lds	Reg0,TTWCCTColorRange
 	st	y+,Reg0
+
+	pop	yl
+	pop	yh
+
+	ldi	Reg0,10			; 10 Argument bytes
+	st	y,Reg0			;
 
 	rjmp	ReplyCommandFinished
 Cmd0FEnd:
 
 ;* ------------------------------------------------------------------------
-;*  $12 Factory Default Command:
+;*  0x12 Factory Default Command:
 ;* ------------------------------------------------------------------------
 Cmd12:
 	cpi	Reg1,Command_FactoryDefault	; Factory Default
@@ -2765,14 +3059,14 @@ Cmd12:
 	call	DefaultMaxTemp
 	call	SetDeviceModes
 	call	CalculateMaxCurrent
+	call	Init_PWMTimers
 	call	Clear_Text
-	call	Init_PWMtimers
 
 	rjmp	CommandFinished
 Cmd12End:
 
 ;* ------------------------------------------------------------------------
-;*  $13 WriteText Command:
+;*  0x13 WriteText Command:
 ;* ------------------------------------------------------------------------
 Cmd13:
 	cpi	Reg1,Command_WriteText		; Write Text
@@ -2785,7 +3079,7 @@ Cmd13:
 Cmd13End:
 
 ;* ------------------------------------------------------------------------
-;*  $14 Request Text Command:
+;*  0x14 Request Text Command:
 ;* ------------------------------------------------------------------------
 Cmd14:
 	cpi	Reg1,Command_RequestText	; Request Text
@@ -2819,7 +3113,7 @@ Cmd14Reply:
 Cmd14End:
 
 ;* ------------------------------------------------------------------------
-;*  $83 Read Production Data Command:
+;*  0x83 Read Production Data Command:
 ;* ------------------------------------------------------------------------
 Cmd83:
 	cpi	Reg1,Command_ReadProductionData	; Read Production Data
@@ -2841,7 +3135,7 @@ ReadPDataLoop:
 Cmd83End:
 
 ;* ------------------------------------------------------------------------
-;*  $85 Read Extern Production Data Command:
+;*  0x85 Read Extern Production Data Command:
 ;* ------------------------------------------------------------------------
 Cmd85:
 	cpi	Reg1,Command_ReadExternProductionData; Read Extern Production Data
@@ -3061,7 +3355,7 @@ PowerOk:
 	adc	Reg1,Zero			;
 	cpse	Reg1,Zero			;
 	ser	Reg0			;
-	sts	Power,Reg0			;
+	sts	M_PowerDiv6,Reg0		;
 	
 ;* ------------------------------------------------------------------------
 ;*  One Minute Counter:
@@ -3079,10 +3373,10 @@ ResetMinuteCount:
 
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,MaxIntTemp
-	lds	Reg1,IntTemp
-	lds	Reg2,MaxLedTemp
-	lds	Reg3,LedTemp
+	lds	Reg0,M_MaxIntTemp
+	lds	Reg1,M_IntTemp
+	lds	Reg2,M_MaxLedTemp
+	lds	Reg3,M_LedTemp
 
 	cp	Reg0,Reg1
 	brcs	WriteMaxTemps
@@ -3094,12 +3388,12 @@ ResetMinuteCount:
 WriteMaxTemps:
 	cp	Reg0,Reg1
 	brcc	NoIntMax
-	sts	MaxIntTemp,Reg1
+	sts	M_MaxIntTemp,Reg1
 NoIntMax:
 
 	cp	Reg2,Reg3
 	brcc	NoLedMax
-	sts	MaxLedTemp,Reg3
+	sts	M_MaxLedTemp,Reg3
 NoLedMax:
 
 	call	WriteMaxTemp
@@ -3128,7 +3422,7 @@ ResetQuarterCount:
 	sts	PowerUp1,Reg1		;
 	sts	PowerUp0,Reg0		;
 
-	lds	Reg0,Power
+	lds	Reg0,M_PowerDiv6
 	tst	Reg0
 	breq	OutputOff
 
@@ -3142,7 +3436,7 @@ ResetQuarterCount:
 	sts	LedOn0,Reg0			;
 OutputOff:
 
-	lds	Reg0,LedTemp		;
+	lds	Reg0,M_LedTemp		;
 	cpi	Reg0,90
 	brcc	Led90degC
 	cpi	Reg0,80
@@ -3186,7 +3480,7 @@ Led90degC:
 
 End_LedTemp:
 
-	lds	Reg0,IntTemp		;
+	lds	Reg0,M_IntTemp		;
 	cpi	Reg0,100
 	brcc	Pcb100degC
 	cpi	Reg0,90
@@ -3263,6 +3557,87 @@ WriteLogPage:				;
 	call	Write_LogPage		;
 
 End_SecondCount:
+
+;* ------------------------------------------------------------------------
+;*  Timer Synchronisation:
+;* ------------------------------------------------------------------------
+
+	sbrs	F_Parallel,Parallel
+	rjmp	End_TimerSynchronisation
+
+	lds	Reg2,TCD0_CNT
+	lds	Reg3,TCD0_CNT+1
+	lds	Reg0,TCC1_CNT
+	lds	Reg1,TCC1_CNT+1
+
+	sub	Reg0,Reg2
+	sbc	Reg1,Reg3
+
+	sbrs	Reg1,7			;
+	rjmp	Sync1			;
+
+	com	Reg0
+	com	Reg1
+	adiw	Reg1:Reg0,1
+	
+Sync1:
+	cpi	Reg0,30+(4*4)		; Adjust for >250ns + Difference due to counter read= 4 Cycles
+	cpc	Reg1,Zero			;
+	brcs	Sync1_Ok			;
+
+	sts	TCD0_CTRLA,Zero		; Stop Timers
+	sts	TCC1_CTRLA,Zero		;
+
+	ldi	Reg0,2*4			; Reset Timer Counter Registers 
+	sts	TCD0_CNT,Zero		;
+	sts	TCD0_CNT+1,Zero		; 
+	sts	TCC1_CNT,Reg0		;
+	sts	TCC1_CNT+1,Zero		; 
+
+	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Restart Timers
+	sts	TCD0_CTRLA,Reg0		;
+	sts	TCC1_CTRLA,Reg0		;
+Sync1_Ok:
+
+	lds	Reg2,NrOutputs
+	cpi	Reg2,2
+	brcs	End_TimerSynchronisation
+
+	lds	Reg0,TCD1_CNT
+	lds	Reg1,TCD1_CNT+1
+	lds	Reg2,TCC0_CNT
+	lds	Reg3,TCC0_CNT+1
+
+	sub	Reg0,Reg2
+	sbc	Reg1,Reg3
+
+	sbrs	Reg1,7			;
+	rjmp	Sync2			;
+
+	com	Reg0
+	com	Reg1
+	adiw	Reg1:Reg0,1	
+
+Sync2:
+	cpi	Reg0,30+(4*4)		; Adjust for >250ns + Difference due to counter read= 4 Cycles
+	cpc	Reg1,Zero			;
+	brcs	Sync2_Ok			;
+
+	sts	TCD1_CTRLA,Zero		; Stop Timers
+	sts	TCC0_CTRLA,Zero		;
+
+	ldi	Reg0,2*4			; Reset Timer Counter Registers 
+	sts	TCD1_CNT,Zero		;
+	sts	TCD1_CNT+1,Zero		; 
+	sts	TCC0_CNT,Reg0		;
+	sts	TCC0_CNT+1,Zero		; 
+
+	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Restart Timers
+	sts	TCD1_CTRLA,Reg0		;
+	sts	TCC0_CTRLA,Reg0		;
+Sync2_Ok:
+
+End_TimerSynchronisation:
 
 ;* ------------------------------------------------------------------------
 ;*  PC Control Timeout:
@@ -3476,7 +3851,7 @@ Internal_NTC1Overtemp:
 	lsl	Reg1			; Convert to 9 bits RA
 	rol	Reg0			;
 	rol	Reg1			;
-	andi	Reg1,$01			;
+	andi	Reg1,0x01			;
 
 	ldi	zh,high(2*Temp_Table)		; Start of TempTable
 	ldi	zl,low(2*Temp_Table)		;
@@ -3494,7 +3869,7 @@ Internal_NTC2Overtemp:
 	lsl	Reg1			; Convert to 9 bits RA
 	rol	Reg0			;
 	rol	Reg1			;
-	andi	Reg1,$01			;
+	andi	Reg1,0x01			;
 
 	ldi	zh,high(2*Temp_Table)		; Start of TempTable
 	ldi	zl,low(2*Temp_Table)		;
@@ -3510,7 +3885,7 @@ Internal_NTC2Overtemp:
 	brcc	HighIntTemp			;
 	mov	Reg0,Reg1			;
 HighIntTemp:				;
-	sts	IntTemp,Reg0		;
+	sts	M_IntTemp,Reg0		;
 
 	lds	Reg1,ADC_IntNTC1TempH		; Get Temperature ADC value
 	lds	Reg0,ADC_IntNTC1TempL		;
@@ -3568,7 +3943,7 @@ LEDOvertemp:
 	lsl	Reg1			; Convert to 9 bits RA
 	rol	Reg0			;
 	rol	Reg1			;
-	andi	Reg1,$01			;
+	andi	Reg1,0x01			;
 
 	ldi	zh,high(2*Temp_Table)		; Start of TempTable
 	ldi	zl,low(2*Temp_Table)		;
@@ -3577,7 +3952,7 @@ LEDOvertemp:
 	adc	zh,Reg1			;
 	lpm	Reg0,z			;
 
-	sts	LedTemp,Reg0		; Reg0 is Led NTC temperature (degC)
+	sts	M_LedTemp,Reg0		; Reg0 is Led NTC temperature (degC)
 
 	lds	Reg1,ADC_LedTempH		; Get Temperature ADC value
 	lds	Reg0,ADC_LedTempL		;
@@ -3640,7 +4015,7 @@ End_OverTemp:
 	sbrs	F_ADCok,ADCok
 	rjmp	End_BrownOut
 
-	lds	Reg0,Vin
+	lds	Reg0,M_Vin
 
 	ldi	Reg1,VBrownOut
 	sbrc	F_BrownOut,BrownOut
@@ -3938,7 +4313,7 @@ Set_PLC57k6:
 	ldi	Reg0,USART_RXCINTLVL1_bm	; Enable USART Receive Complete MidLevel interrupt
 	sts	USARTD0_CTRLA,Reg0		;
 
-	ldi	Reg0,$DF			; Data for SIG60 Register1
+	ldi	Reg0,0xDF			; Data for SIG60 Register1
 	sts	SIG60_Reg1,Reg0
 	rjmp	SetRXDswitch
 
@@ -3951,7 +4326,7 @@ Set_PLC38k4:
 	ldi	Reg0,USART_RXCINTLVL1_bm	; Enable USART Receive Complete MidLevel interrupt
 	sts	USARTD0_CTRLA,Reg0		;
 
-	ldi	Reg0,$CF			; Data for SIG60 Register1
+	ldi	Reg0,0xCF			; Data for SIG60 Register1
 	sts	SIG60_Reg1,Reg0
 	rjmp	SetRXDswitch
 
@@ -3964,7 +4339,7 @@ Set_PLC19k2:
 	ldi	Reg0,USART_RXCINTLVL1_bm	; Enable USART Receive Complete MidLevel interrupt
 	sts	USARTD0_CTRLA,Reg0		;
 
-	ldi	Reg0,$FF			; Data for SIG60 Register1
+	ldi	Reg0,0xFF			; Data for SIG60 Register1
 	sts	SIG60_Reg1,Reg0
 	rjmp	SetRXDswitch
 
@@ -3992,7 +4367,7 @@ Set_PLC9k6:
 	ldi	Reg0,USART_RXCINTLVL1_bm	; Enable USART Receive Complete MidLevel interrupt
 	sts	USARTD0_CTRLA,Reg0		;
 
-	ldi	Reg0,$EF			; Data for SIG60 Register1
+	ldi	Reg0,0xEF			; Data for SIG60 Register1
 	sts	SIG60_Reg1,Reg0
 
 SetRXDswitch:
@@ -4029,7 +4404,7 @@ DataOK_:
 	rjmp	No_IZILink3
 
 	lds	Reg0,IZIChannelsFail
-	andi	Reg0,$03
+	andi	Reg0,0x03
 	brne	No_IZILink3
 	cbr	F_StartUp,(1<<StartUp)		; Clear flag: StartUp
 No_IZILink3:
@@ -4066,7 +4441,7 @@ FailLimits:
 	rjmp	ReleaseFailLimits
 
 	lds	Reg0,IZIChannelsFail
-	andi	Reg0,$03
+	andi	Reg0,0x03
 	breq	ReleaseFailLimits
 
 SetFailLimits:
@@ -4262,7 +4637,7 @@ End_StatusLEDHandling:
 	mov	R1,FF
 	ser	Reg1
 	lds	Reg0,SequenceCount1
-	cpi	Reg0,$FE
+	cpi	Reg0,0xFE
 	brcc	SetComQuality
 
 	lds	Reg1,SequenceCount0
@@ -4272,7 +4647,7 @@ End_StatusLEDHandling:
 	mul	Reg0,Reg1
 
 SetComQuality:
-	sts	ComQuality100,R1
+	sts	M_ComQuality100,R1
 	sts	ComQuality255,Reg1
 
 ;* ------------------------------------------------------------------------
@@ -4312,7 +4687,7 @@ SetComQuality:
 	sbr	Reg0,(1<<3)
 
 CheckSource_:
-	ldi	Reg1,$30				; Source TestMode
+	ldi	Reg1,0x30				; Source TestMode
 	sbrc	F_TestMode,TestMode			;
 	rjmp	CheckSource				;
 
@@ -4320,18 +4695,18 @@ CheckSource_:
 	sbrc	F_DataFail,DataFail			;
 	rjmp	CheckSource				;
 
-	ldi	Reg1,$20				; Source IZIlink
+	ldi	Reg1,0x20				; Source IZIlink
 
 CheckSource:
 	lds	Reg2,StatusByte			;
 
 	mov	Reg4,Reg2				; Compare Source
-	andi	Reg2,$30				;
+	andi	Reg2,0x30				;
 	cp	Reg1,Reg2				;
 	mov	Reg2,Reg4
 	breq	SetStatus				;
 
-	andi	Reg2,~$3F				; Clear channel bits
+	andi	Reg2,~0x3F				; Clear channel bits
 	or	Reg2,Reg1				; And set new Source
 
 SetStatus:
@@ -4895,7 +5270,7 @@ Blink_Red:
 	subi	Reg2,(256-4)
 	lds	Reg0,BlinkCount
 
-	andi	Reg1,$1F
+	andi	Reg1,0x1F
 	breq	Blink_RedOff
 	cpi	Reg1,20
 	breq	Blink_RedOn
@@ -5018,38 +5393,34 @@ Modes_TestCh4:
 Modes_NoTestMode:
 
 ;* ------------------------------------------------------------------------
-;* Get Input Channels:
+;* Data Fail:
 ;* ------------------------------------------------------------------------
 
+Modes_DataFail:
+	lds	Reg2,DataFailMin
+	lds	Reg3,DataFailMax
+
+	cp	Reg2,Zero
+	cpc	Reg3,FF
+	breq	Modes_NoDataFail
+
+	lds	Reg0,DataFailMode
+	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
+	swap	Reg0			;
+	andi	Reg0,0x0F			; Mask high nibble
+	cpi	Reg0,0x01			; DataFail Hold?
+	brne	Modes_EndDataFail		;
+
+Modes_DataFailHold:
+	ret
+	
+Modes_NoDataFail:
 	lds	Reg4,DMX_Ch1		; Get all Input Channels
 	lds	Reg5,DMX_Ch2		;
 	lds	Reg6,DMX_Ch3		;
 	lds	Reg7,DMX_Ch4		;
 	lds	Reg8,DMX_Ch5		;
 	lds	Reg9,DMX_Ch6		;
-
-;* ------------------------------------------------------------------------
-;* Data Fail:
-;* ------------------------------------------------------------------------
-
-	lds	Reg2,DataFailMin
-	lds	Reg3,DataFailMax
-
-Modes_DataFail:
-	cp	Reg2,Zero
-	cpc	Reg3,FF
-	breq	Modes_EndDataFail
-
-	lds	Reg0,DataFailMode
-	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
-	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
-	cpi	Reg0,$01			; DataFail Hold?
-	brne	Modes_EndDataFail		;
-
-Modes_DataFailHold:
-	ret
-	
 Modes_EndDataFail:
 
 ;* ------------------------------------------------------------------------
@@ -5066,6 +5437,32 @@ Modes_EndDataFail:
 	sbrc	F_TunableMode,TunableMode
 	rjmp	SpotOnTunable
 
+	lds	Reg1,IdentifyChannel
+	tst	Reg1
+	breq	SpotOn_Ch4
+	cpi	Reg1,4
+	breq	SpotOn_Ch4
+	cpi	Reg1,3
+	breq	SpotOn_Ch3
+	cpi	Reg1,2
+	breq	SpotOn_Ch2
+
+SpotOn_Ch1:
+	sts	Ch1_DmxH,Reg0
+	sts	Ch1_DmxL,Reg0
+	ret
+
+SpotOn_Ch2:
+	sts	Ch2_DmxH,Reg0
+	sts	Ch2_DmxL,Reg0
+	ret
+
+SpotOn_Ch3:
+	sts	Ch3_DmxH,Reg0
+	sts	Ch3_DmxL,Reg0
+	ret
+
+SpotOn_Ch4:
 	sts	Ch4_DmxH,Reg0
 	sts	Ch4_DmxL,Reg0
 	ret
@@ -5075,8 +5472,8 @@ SpotOnTunable:
 	sts	Ch1_DmxL,Reg0
 
 	ser	Reg1
-	lds	Reg0,SettingsFlags
-	sbrs	Reg0,CCT6500K
+	lds	Reg0,TTWCCTColorRange
+	sbrs	Reg0,0
 	lds	Reg1,EmitterCCT3000
 	
 	sts	Ch2_DmxH,Reg1
@@ -5094,15 +5491,25 @@ CalculateModes_:
 	sbrc	Reg0,4
 	ser	Reg1
 	
+CheckDeviceTypes:
+	lds	Reg0,Key				; Extended Table?
+	cpi	Reg0,0xAB				;
+	brne	Modes_MoodSpotWRGB			;
+	lds	Reg0,Key+1				;
+	cpi	Reg0,0xBA				;
+	brne	Modes_MoodSpotWRGB			;
+
+	lds	Reg0,ModeType
+	rjmp	ModeTypes
+
+Modes_MoodSpotWRGB:
 	lds	Reg0,DeviceMode
-	andi	Reg0,$0F
-	
-;* ------------------------------------------------------------------------
-;*  MoodspotIII RGBW Modes:
-;* ------------------------------------------------------------------------
+	andi	Reg0,0x0F
+
+ModeTypes:
 
 ;* ------------------------------------------------------------------------
-;*  Mode M1: Master RGBW Mode:
+;*  Mode M1: Master RGBW Mode (Master + 1:1):
 ;*   DMX1= Master
 ;*   DMX2= Red
 ;*   DMX3= Green
@@ -5126,48 +5533,99 @@ Mode_M1:
 
 	cp	Reg2,Zero
 	cpc	Reg3,FF
-	breq	Mode_M1_
+	breq	Mode_M1__
 
 Mode_M1_Fail:
+	clr	Reg1			; If Reg1= 0, FailMode= Off
+
 	lds	Reg0,DataFailMode
 	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
 	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
+	andi	Reg0,0x0F			; Mask high nibble
 	breq	Mode_M1_FailOff
 
 Mode_M1_FailMax:
-	cp	Reg4,Reg2			; DMX1 to max
-	brcc	Mode_M1_Ok1			;
-	mov	Reg4,Reg2			;
-Mode_M1_Ok1:				;
+	lds	Reg1,IdentifyChannel
+	tst	Reg1
+	brne	Mode_M1_Fail_
+	ldi	Reg1,4			; If not defined set to Ch4
+Mode_M1_Fail_:				; If Reg1!= 0, FailMode= Max, Reg1= Channel
+
+Mode_M1_FailOff:
+	cpi	Reg1,1
+	breq	Mode_M1_Ok1
 
 	cp	Reg3,Reg5			; DMX2 to min
 	brcc	Mode_M1_Ok2			;
 	mov	Reg5,Reg3			;
-Mode_M1_Ok2:				;
+Mode_M1_Ok1:				;
+	cpi	Reg1,2
+	breq	Mode_M1_Ok2
 
 	cp	Reg3,Reg6			; DMX3 to min
-	brcc	Mode_M1_Ok3			;
+	brcc	Mode_M1_Ok2			;
 	mov	Reg6,Reg3			;
-Mode_M1_Ok3:				;
+Mode_M1_Ok2:				;
+	cpi	Reg1,3
+	breq	Mode_M1_Ok3
 
 	cp	Reg3,Reg7			; DMX4 to min
-	brcc	Mode_M1_Ok4			;
+	brcc	Mode_M1_Ok3			;
 	mov	Reg7,Reg3			;
+Mode_M1_Ok3:				;
+	cpi	Reg1,4
+	breq	Mode_M1_Ok4
+
+	cp	Reg3,Reg8			; DMX5 to min
+	brcc	Mode_M1_Ok4			;
+	mov	Reg8,Reg3			;
 Mode_M1_Ok4:				;
 
-	cp	Reg8,Reg2			; DMX5 to max
+	tst	Reg1			; If Reg1= 0, FailMode= Off
+	breq	Mode_M1__			;
+
+Mode_M1_FailMax_:
+	cp	Reg4,Reg2			; DMX1 (Master) to max
 	brcc	Mode_M1_Ok5			;
-	mov	Reg8,Reg2			;
+	mov	Reg4,Reg2			;
 Mode_M1_Ok5:				;
-	rjmp	Mode_M1_
 
-Mode_M1_FailOff:
-	cp	Reg3,Reg4			; DMX1 to min
-	brcc	Mode_M1_			;
-	mov	Reg4,Reg3			;
+	cpi	Reg1,2
+	breq	Mode_M1_FailMaxCh2
+	cpi	Reg1,3
+	breq	Mode_M1_FailMaxCh3
+	cpi	Reg1,4
+	breq	Mode_M1_FailMaxCh4
 
-Mode_M1_:
+Mode_M1_FailMaxCh1:
+	cp	Reg5,Reg2			; DMX2 to max
+	brcc	Mode_M1_Ok6			;
+	mov	Reg5,Reg2			;
+Mode_M1_Ok6:				;
+	rjmp	Mode_M1__			;
+
+Mode_M1_FailMaxCh2:
+	cp	Reg6,Reg2			; DMX3 to max
+	brcc	Mode_M1_Ok7			;
+	mov	Reg6,Reg2			;
+Mode_M1_Ok7:				;
+	rjmp	Mode_M1__			;
+
+Mode_M1_FailMaxCh3:
+	cp	Reg7,Reg2			; DMX4 to max
+	brcc	Mode_M1_Ok8			;
+	mov	Reg7,Reg2			;
+Mode_M1_Ok8:				;
+	rjmp	Mode_M1__			;
+
+Mode_M1_FailMaxCh4:
+	cp	Reg8,Reg2			; DMX5 to max
+	brcc	Mode_M1_Ok9			;
+	mov	Reg8,Reg2			;
+Mode_M1_Ok9:				;
+
+
+Mode_M1__:
 	mov	R1,Reg5
 	mov	R0,Reg5
 	cpse	Reg4,FF
@@ -5199,15 +5657,41 @@ Mode_M1_:
 	ret
 
 Mode_M1_Identify:
+	lds	Reg0,IdentifyChannel
+	tst	Reg0
+	breq	Mode_M1_Identify4
+
+	cpi	Reg0,4
+	breq	Mode_M1_Identify4
+	cpi	Reg0,3
+	breq	Mode_M1_Identify3
+	cpi	Reg0,2
+	breq	Mode_M1_Identify2
+
+Mode_M1_Identify1:
+	sts	Ch1_DmxH,Reg1
+	sts	Ch1_DmxL,Reg1
+	ret
+
+Mode_M1_Identify2:
+	sts	Ch2_DmxH,Reg1
+	sts	Ch2_DmxL,Reg1
+	ret
+
+Mode_M1_Identify3:
+	sts	Ch3_DmxH,Reg1
+	sts	Ch3_DmxL,Reg1
+	ret
+
+Mode_M1_Identify4:
 	sts	Ch4_DmxH,Reg1
 	sts	Ch4_DmxL,Reg1
-
 	ret
 
 No_Mode_M1:
 
 ;* ------------------------------------------------------------------------
-;*  Mode M2: RGBW Mode:
+;*  Mode M2: RGBW Mode (1:1):
 ;*   DMX1= Red
 ;*   DMX2= Green
 ;*   DMX3= Blue
@@ -5220,51 +5704,102 @@ No_Mode_M1:
 
 Mode_M2:
 	cpi	Reg0,1
-	brne	No_Mode_M2
+	breq	Mode_M2_
+	rjmp	No_Mode_M2
 
+Mode_M2_:
 	sbrc	F_IdentifyActive,IdentifyActive
 	rjmp	Mode_M2_Identify
 
 	cp	Reg2,Zero
 	cpc	Reg3,FF
-	breq	Mode_M2_
+	breq	Mode_M2__
 
 Mode_M2_Fail:
+	clr	Reg1			; If Reg1= 0, FailMode= Off
+
+	lds	Reg0,DataFailMode
+	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
+	swap	Reg0			;
+	andi	Reg0,0x0F			; Mask high nibble
+	breq	Mode_M2_FailOff
+
+Mode_M2_FailMax:
+	lds	Reg1,IdentifyChannel
+	tst	Reg1
+	brne	Mode_M2_Fail_
+	ldi	Reg1,4			; If not defined set to Ch4
+Mode_M2_Fail_:				; If Reg1!= 0, FailMode= Max, Reg1= Channel
+
+Mode_M2_FailOff:
+	cpi	Reg1,1
+	breq	Mode_M2_Ok1
+
 	cp	Reg3,Reg4			; DMX1 to min
 	brcc	Mode_M2_Ok1			;
 	mov	Reg4,Reg3			;
 Mode_M2_Ok1:				;
+	cpi	Reg1,2
+	breq	Mode_M2_Ok2
 
 	cp	Reg3,Reg5			; DMX2 to min
 	brcc	Mode_M2_Ok2			;
 	mov	Reg5,Reg3			;
 Mode_M2_Ok2:				;
+	cpi	Reg1,3
+	breq	Mode_M2_Ok3
 
 	cp	Reg3,Reg6			; DMX3 to min
 	brcc	Mode_M2_Ok3			;
 	mov	Reg6,Reg3			;
 Mode_M2_Ok3:
+	cpi	Reg1,4
+	breq	Mode_M2_Ok4
 
-	lds	Reg0,DataFailMode
-	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
-	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
-	breq	Mode_M2_FailOff
-
-Mode_M2_FailMax:
-	cp	Reg7,Reg2			; DMX4 to max
-	brcc	Mode_M2_Ok4			;
-	mov	Reg7,Reg2			;
-Mode_M2_Ok4:				;
-	rjmp	Mode_M2_
-
-Mode_M2_FailOff:
 	cp	Reg3,Reg7			; DMX4 to min
-	brcc	Mode_M2_Ok5			;
+	brcc	Mode_M2_Ok4			;
 	mov	Reg7,Reg3			;
-Mode_M2_Ok5:
+Mode_M2_Ok4:
 
-Mode_M2_:
+	tst	Reg1			; If Reg1= 0, FailMode= Off
+	breq	Mode_M2__			;
+
+	cpi	Reg1,2
+	breq	Mode_M2_FailMaxCh2
+	cpi	Reg1,3
+	breq	Mode_M2_FailMaxCh3
+	cpi	Reg1,4
+	breq	Mode_M2_FailMaxCh4
+
+Mode_M2_FailMaxCh1:
+	cp	Reg4,Reg2			; DMX1 to max
+	brcc	Mode_M2_Ok5			;
+	mov	Reg4,Reg2			;
+Mode_M2_Ok5:				;
+	rjmp	Mode_M2__			;
+
+Mode_M2_FailMaxCh2:
+	cp	Reg5,Reg2			; DMX2 to max
+	brcc	Mode_M2_Ok6			;
+	mov	Reg5,Reg2			;
+Mode_M2_Ok6:				;
+	rjmp	Mode_M2__			;
+
+Mode_M2_FailMaxCh3:
+	cp	Reg6,Reg2			; DMX3 to max
+	brcc	Mode_M2_Ok7			;
+	mov	Reg6,Reg2			;
+Mode_M2_Ok7:				;
+	rjmp	Mode_M2__			;
+
+Mode_M2_FailMaxCh4:
+	cp	Reg7,Reg2			; DMX4 to max
+	brcc	Mode_M2_Ok8			;
+	mov	Reg7,Reg2			;
+Mode_M2_Ok8:				;
+
+
+Mode_M2__:
 	sts	Ch1_DmxH,Reg4
 	sts	Ch1_DmxL,Reg4
 
@@ -5280,8 +5815,36 @@ Mode_M2_:
 	ret
 
 Mode_M2_Identify:
+	lds	Reg0,IdentifyChannel
+	tst	Reg0
+	breq	Mode_M2_Identify4
+
+	cpi	Reg0,4
+	breq	Mode_M2_Identify4
+	cpi	Reg0,3
+	breq	Mode_M2_Identify3
+	cpi	Reg0,2
+	breq	Mode_M2_Identify2
+
+Mode_M2_Identify1:
+	sts	Ch1_DmxH,Reg1
+	sts	Ch1_DmxL,Reg1
+	ret
+
+Mode_M2_Identify2:
+	sts	Ch2_DmxH,Reg1
+	sts	Ch2_DmxL,Reg1
+	ret
+
+Mode_M2_Identify3:
+	sts	Ch3_DmxH,Reg1
+	sts	Ch3_DmxL,Reg1
+	ret
+
+Mode_M2_Identify4:
 	sts	Ch4_DmxH,Reg1
 	sts	Ch4_DmxL,Reg1
+	ret
 
 	ret
 
@@ -5312,7 +5875,7 @@ Mode_M3_Fail:
 	lds	Reg0,DataFailMode
 	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
 	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
+	andi	Reg0,0x0F			; Mask high nibble
 	breq	Mode_M3_FailOff
 
 Mode_M3_FailMax:
@@ -5340,8 +5903,8 @@ Mode_M3_:
 	mov	R1,Reg5
 	mov	R0,Reg5
 	lds	Reg0,EmitterCCT4000
-	lds	Reg1,SettingsFlags
-	sbrs	Reg1,CCT6500K
+	lds	Reg1,TTWCCTColorRange
+	sbrs	Reg1,0
 	mul	R1,Reg0
 	sts	Ch2_DmxH,R1
 	sts	Ch2_DmxL,R0
@@ -5353,8 +5916,8 @@ Mode_M3_Identify:
 	sts	Ch1_DmxL,Reg1
 
 	ser	Reg0
-	lds	Reg1,SettingsFlags
-	sbrs	Reg1,CCT6500K
+	lds	Reg1,TTWCCTColorRange
+	sbrs	Reg1,0
 	lds	Reg0,EmitterCCT4000
 	sts	Ch2_DmxH,Reg0
 	sts	Ch2_DmxL,Reg0
@@ -5386,7 +5949,7 @@ Mode_M4_Fail:
 	lds	Reg0,DataFailMode
 	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
 	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
+	andi	Reg0,0x0F			; Mask high nibble
 	breq	Mode_M4_FailOff
 
 Mode_M4_FailMax:
@@ -5501,7 +6064,7 @@ Mode_M5_TrueTW_Fail:
 	lds	Reg0,DataFailMode
 	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
 	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
+	andi	Reg0,0x0F			; Mask high nibble
 	breq	Mode_M5_TrueTW_FailOff
 
 Mode_M5_TrueTW_FailMax:
@@ -5529,8 +6092,8 @@ Mode_M5_TrueTW__:
 	mov	R1,Reg5
 	mov	R0,Reg5
 	lds	Reg0,EmitterCCT4000
-	lds	Reg1,SettingsFlags
-	sbrs	Reg1,CCT6500K
+	lds	Reg1,TTWCCTColorRange
+	sbrs	Reg1,0
 	mul	R1,Reg0
 	sts	Ch2_DmxH,R1
 	sts	Ch2_DmxL,R0
@@ -5542,8 +6105,8 @@ Mode_M5_TrueTW_Identify:
 	sts	Ch1_DmxL,Reg1
 
 	ser	Reg0
-	lds	Reg1,SettingsFlags
-	sbrs	Reg1,CCT6500K
+	lds	Reg1,TTWCCTColorRange
+	sbrs	Reg1,0
 	lds	Reg0,EmitterCCT4000
 	sts	Ch2_DmxH,Reg0
 	sts	Ch2_DmxL,Reg0
@@ -5576,7 +6139,7 @@ Mode_M5_MRGBW_Fail:
 	lds	Reg0,DataFailMode
 	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
 	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
+	andi	Reg0,0x0F			; Mask high nibble
 	breq	Mode_M5_MRGBW_FailOff
 
 Mode_M5_MRGBW_FailMax:
@@ -5757,7 +6320,7 @@ Mode_M6_TrueWD_Fail:
 	lds	Reg0,DataFailMode
 	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
 	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
+	andi	Reg0,0x0F			; Mask high nibble
 	breq	Mode_M6_TrueWD_FailOff
 
 Mode_M6_TrueWD_FailMax:
@@ -5844,7 +6407,7 @@ Mode_M6_TrueTW_Fail:
 	lds	Reg0,DataFailMode
 	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
 	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
+	andi	Reg0,0x0F			; Mask high nibble
 	breq	Mode_M6_TrueTW_FailOff
 
 Mode_M6_TrueTW_FailMax:
@@ -5872,8 +6435,8 @@ Mode_M6_TrueTW__:
 	mov	R1,Reg8
 	mov	R0,Reg8
 	lds	Reg0,EmitterCCT4000
-	lds	Reg1,SettingsFlags
-	sbrs	Reg1,CCT6500K
+	lds	Reg1,TTWCCTColorRange
+	sbrs	Reg1,0
 	mul	R1,Reg0
 	sts	Ch2_DmxH,R1
 	sts	Ch2_DmxL,R0
@@ -5885,8 +6448,8 @@ Mode_M6_TrueTW_Identify:
 	sts	Ch1_DmxL,Reg1
 
 	ser	Reg0
-	lds	Reg1,SettingsFlags
-	sbrs	Reg1,CCT6500K
+	lds	Reg1,TTWCCTColorRange
+	sbrs	Reg1,0
 	lds	Reg0,EmitterCCT4000
 	sts	Ch2_DmxH,Reg0
 	sts	Ch2_DmxL,Reg0
@@ -5944,7 +6507,7 @@ Mode_M6_MRGBW_Fail:
 	lds	Reg0,DataFailMode
 	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
 	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
+	andi	Reg0,0x0F			; Mask high nibble
 	breq	Mode_M6_MRGBW_FailOff
 
 Mode_M6_MRGBW_FailMax:
@@ -6129,7 +6692,7 @@ Mode_M7_TrueWD_Fail:
 	lds	Reg0,DataFailMode
 	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
 	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
+	andi	Reg0,0x0F			; Mask high nibble
 	breq	Mode_M7_TrueWD_FailOff
 
 Mode_M7_TrueWD_FailMax:
@@ -6216,7 +6779,7 @@ Mode_M7_TrueTW_Fail:
 	lds	Reg0,DataFailMode
 	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
 	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
+	andi	Reg0,0x0F			; Mask high nibble
 	breq	Mode_M7_TrueTW_FailOff
 
 Mode_M7_TrueTW_FailMax:
@@ -6244,8 +6807,8 @@ Mode_M7_TrueTW__:
 	mov	R1,Reg5
 	mov	R0,Reg5
 	lds	Reg0,EmitterCCT4000
-	lds	Reg1,SettingsFlags
-	sbrs	Reg1,CCT6500K
+	lds	Reg1,TTWCCTColorRange
+	sbrs	Reg1,0
 	mul	R1,Reg0
 	sts	Ch2_DmxH,R1
 	sts	Ch2_DmxL,R0
@@ -6312,7 +6875,7 @@ Mode_M7_MRGBW_Fail:
 	lds	Reg0,DataFailMode
 	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
 	swap	Reg0			;
-	andi	Reg0,$0F			; Mask high nibble
+	andi	Reg0,0x0F			; Mask high nibble
 	breq	Mode_M7_MRGBW_FailOff
 
 Mode_M7_MRGBW_FailMax:
@@ -6387,7 +6950,11 @@ End_Mode_M7_MRGBW:
 	ret
 
 No_Mode_M7:
+
+;* ------------------------------------------------------------------------
+
 	ret
+
 
 ;* ------------------------------------------------------------------------
 ;*  End of Modes
@@ -6416,13 +6983,13 @@ CalculateDIM:
 	sbrc	F_TunableMode,TunableMode	; Dim faster in RGBW or TestMode
 	sbrc	F_IdentifyActive,IdentifyActive	; Dim faster in Identify
 	dec	Reg2			;
-	rcall	Filter_LP			;
+	call	Filter_LP			;
 
 	sts	DIM_Ch1_Filt_H,Reg1		; Store 16bit Filter output
 	sts	DIM_Ch1_Filt_L,Reg0		;
 
 	sbrs	F_TestMode,TestMode
-	rcall	Interpolate16
+	call	Interpolate16
 	
 	sts	Ch1_DimH,Reg1
 	sts	Ch1_DimL,Reg0
@@ -6444,49 +7011,16 @@ CalculateDIM:
 	sbrc	F_TunableMode,TunableMode	; Dim faster in RGBW or TestMode
 	sbrc	F_IdentifyActive,IdentifyActive	; Dim faster in Identify
 	dec	Reg2			;
-	rcall	Filter_LP			;
+	call	Filter_LP			;
 
 	sts	DIM_Ch2_Filt_H,Reg1		; Store 16bit Filter output
 	sts	DIM_Ch2_Filt_L,Reg0		;
 
 	sbrs	F_TestMode,TestMode
-	rcall	Interpolate16
+	call	Interpolate16
 	
 	sts	Ch2_DimH,Reg1
 	sts	Ch2_DimL,Reg0
-
-;* ------------------------------------------------------------------------
-;*  Calculate changeover Mode:
-;* ------------------------------------------------------------------------
-
-	sbrs	F_TWChangeOver,TWChangeOver
-	rjmp	END_Ch12TWChangeOver
-	sbrc	F_IdentifyActive,IdentifyActive
-	rjmp	END_Ch12TWChangeOver
-
-	lds	Reg3,Ch1_DimH		; Get Filtered Intensity
-	lds	Reg2,Ch1_DimL		;
-
-	sts	Ch12XO_DacH,Reg3
-	sts	Ch12XO_DacL,Reg2
-
-	lds	Reg5,Ch2_DimH		; Get Filtered Color
-	lds	Reg4,Ch2_DimL		;
-
-	rcall	Mul_16x16			; Calculate CoolWhite value
-	sts	Ch2_DimH,Reg3		; Store 16bit CoolWhite value
-	sts	Ch2_DimL,Reg2		;
-
-	lds	Reg5,Ch1_DimH		; Get filtered Intensity
-	lds	Reg4,Ch1_DimL		;
-
-	com	Reg3			; Complement for WarmWhite
-	com	Reg2			;
-
-	rcall	Mul_16x16			; Calculate 16bit WarmWhite value
-	sts	Ch1_DimH,Reg3		;
-	sts	Ch1_DimL,Reg2		;
-END_Ch12TWChangeOver:
 
 ;* ------------------------------------------------------------------------
 ;*  LowPass Filter DIM Channel3 Value:
@@ -6502,13 +7036,13 @@ END_Ch12TWChangeOver:
 	sbrc	F_TunableMode,TunableMode	; Dim faster in RGBW or TestMode
 	sbrc	F_IdentifyActive,IdentifyActive	; Dim faster in Identify
 	dec	Reg2			;
-	rcall	Filter_LP			;
+	call	Filter_LP			;
 
 	sts	DIM_Ch3_Filt_H,Reg1		; Store 16bit Filter output
 	sts	DIM_Ch3_Filt_L,Reg0		;
 
 	sbrs	F_TestMode,TestMode
-	rcall	Interpolate16
+	call	Interpolate16
 	
 	sts	Ch3_DimH,Reg1
 	sts	Ch3_DimL,Reg0
@@ -6527,13 +7061,13 @@ END_Ch12TWChangeOver:
 	sbrc	F_TunableMode,TunableMode	; Dim faster in RGBW or TestMode
 	sbrc	F_IdentifyActive,IdentifyActive	; Dim faster in Identify
 	dec	Reg2			;
-	rcall	Filter_LP			;
+	call	Filter_LP			;
 
 	sts	DIM_Ch4_Filt_H,Reg1		; Store 16bit Filter output
 	sts	DIM_Ch4_Filt_L,Reg0		;
 
 	sbrs	F_TestMode,TestMode
-	rcall	Interpolate16
+	call	Interpolate16
 	
 	sts	Ch4_DimH,Reg1
 	sts	Ch4_DimL,Reg0
@@ -6542,34 +7076,40 @@ END_Ch12TWChangeOver:
 ;*  Calculate changeover Mode:
 ;* ------------------------------------------------------------------------
 
-	sbrs	F_TWChangeOver,TWChangeOver
-	rjmp	END_Ch34TWChangeOver
 	sbrc	F_IdentifyActive,IdentifyActive
-	rjmp	END_Ch34TWChangeOver
+	rjmp	END_TWChangeOver
 
-	lds	Reg3,Ch3_DimH		; Get Filtered Intensity
-	lds	Reg2,Ch3_DimL		;
+	lds	Reg0,ModeFlagsL
+	sbrs	Reg0,ModeChangeOver
+	rjmp	END_TWChangeOver
+		
+	lds	Reg3,Ch1_DimH		; Get Filtered Intensity
+	lds	Reg2,Ch1_DimL		;
 
-	sts	Ch34XO_DacH,Reg3
-	sts	Ch34XO_DacL,Reg2
+	sts	XO_DacH,Reg3
+	sts	XO_DacL,Reg2
 
-	lds	Reg5,Ch4_DimH		; Get Filtered Color
-	lds	Reg4,Ch4_DimL		;
+	lds	Reg5,Ch2_DimH		; Get Filtered Color
+	lds	Reg4,Ch2_DimL		;
 
-	rcall	Mul_16x16			; Calculate CoolWhite value
+	call	Mul_16x16			; Calculate CoolWhite value
+	sts	Ch3_DimH,Reg3		; Store 16bit CoolWhite value
+	sts	Ch3_DimL,Reg2		;
 	sts	Ch4_DimH,Reg3		; Store 16bit CoolWhite value
 	sts	Ch4_DimL,Reg2		;
 
-	lds	Reg5,Ch3_DimH		; Get filtered Intensity
-	lds	Reg4,Ch3_DimL		;
+	lds	Reg5,Ch1_DimH		; Get filtered Intensity
+	lds	Reg4,Ch1_DimL		;
 
 	com	Reg3			; Complement for WarmWhite
 	com	Reg2			;
 
-	rcall	Mul_16x16			; Calculate 16bit WarmWhite value
-	sts	Ch3_DimH,Reg3		;
-	sts	Ch3_DimL,Reg2		;
-END_Ch34TWChangeOver:
+	call	Mul_16x16			; Calculate 16bit WarmWhite value
+	sts	Ch1_DimH,Reg3		;
+	sts	Ch1_DimL,Reg2		;
+	sts	Ch2_DimH,Reg3		;
+	sts	Ch2_DimL,Reg2		;
+END_TWChangeOver:
 
 ;* ------------------------------------------------------------------------
 
@@ -6592,12 +7132,12 @@ END_Ch34TWChangeOver:
 	add	zl,Reg1			; Add DMX color value for 8 bit table index
 	adc	zh,Zero			;
 
-	rcall	InterpolateColor		; Reg3:Reg2= Interpolated Output
+	call	InterpolateColor		; Reg3:Reg2= Interpolated Output
 	
 	lds	Reg5,Master_DimH		; Get filtered DMX Level
 	lds	Reg4,Master_DimL		;
 
-	rcall	Mul_16x16
+	call	Mul_16x16
 	sts	Ch1_DimH,Reg3
 	sts	Ch1_DimL,Reg2
 
@@ -6609,9 +7149,9 @@ END_Ch34TWChangeOver:
 
 	lds	Reg1,DIM_Ch2_Filt_H		; Get filtered DMX color value
 	lds	Reg0,DIM_Ch2_Filt_L
-	rcall	InterpolateColor
+	call	InterpolateColor
 	
-	rcall	Mul_16x16
+	call	Mul_16x16
 	sts	Ch2_DimH,Reg3
 	sts	Ch2_DimL,Reg2
 
@@ -6623,9 +7163,9 @@ END_Ch34TWChangeOver:
 
 	lds	Reg1,DIM_Ch2_Filt_H		; Get filtered DMX color value
 	lds	Reg0,DIM_Ch2_Filt_L
-	rcall	InterpolateColor
+	call	InterpolateColor
 
-	rcall	Mul_16x16
+	call	Mul_16x16
 	sts	Ch3_DimH,Reg3
 	sts	Ch3_DimL,Reg2
 
@@ -6637,9 +7177,9 @@ END_Ch34TWChangeOver:
 
 	lds	Reg1,DIM_Ch2_Filt_H		; Get filtered DMX color value
 	lds	Reg0,DIM_Ch2_Filt_L
-	rcall	InterpolateColor
+	call	InterpolateColor
 	
-	rcall	Mul_16x16
+	call	Mul_16x16
 	sts	Ch4_DimH,Reg3
 	sts	Ch4_DimL,Reg2
 
@@ -6734,6 +7274,27 @@ CalculatePWM:
 	sbr	F_PWMLock,(1<<PWMLock)		; Set Flag: PWMLock
 
 ;* ------------------------------------------------------------------------
+;*  Parallel Mode:
+;* ------------------------------------------------------------------------
+
+	sbrs	F_Parallel,Parallel
+	rjmp	CalculatePWM_
+
+	lds	Reg1,Ch2_DimH		; Get Ch2 Filter Output,
+	lds	Reg0,Ch2_DimL		;
+	sts	Ch3_DimH,Reg1		; and copy to Ch3
+	sts	Ch3_DimL,Reg0		; 
+	sts	Ch4_DimH,Reg1		; & to Ch4
+	sts	Ch4_DimL,Reg0		; 
+
+	lds	Reg1,Ch1_DimH		; Get Ch1 Filter Output,
+	lds	Reg0,Ch1_DimL		;
+	sts	Ch2_DimH,Reg1		; and copy to Ch2
+	sts	Ch2_DimL,Reg0		; 
+
+CalculatePWM_:
+
+;* ------------------------------------------------------------------------
 ;*  Temperature Derating:
 ;* ------------------------------------------------------------------------
 
@@ -6785,28 +7346,60 @@ Ch4_TempDerating:
 End_TemperatureDerating:
 
 ;* ------------------------------------------------------------------------
+;*  Temperature Correction:
+;* ------------------------------------------------------------------------
+
+;* ------------------------------------------------------------------------
 ;*  Calculate Heatsink Temperature Rise:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,LedTemp		; Reg0= Tntc (degC)
+	lds	Reg0,ModeFlagsL
+	sbrs	Reg0,ModeNoTempComp
+	rjmp	TempCorrection
+
+	lds	Reg1,Ch1_DimH
+	lds	Reg0,Ch1_DimL
+	sts	Ch1_PwmH,Reg1
+	sts	Ch1_PwmL,Reg0
+
+	lds	Reg1,Ch2_DimH
+	lds	Reg0,Ch2_DimL
+	sts	Ch2_PwmH,Reg1
+	sts	Ch2_PwmL,Reg0
+
+	lds	Reg1,Ch3_DimH
+	lds	Reg0,Ch3_DimL
+	sts	Ch3_PwmH,Reg1
+	sts	Ch3_PwmL,Reg0
+
+	lds	Reg1,Ch4_DimH
+	lds	Reg0,Ch4_DimL
+	sts	Ch4_PwmH,Reg1
+	sts	Ch4_PwmL,Reg0
+
+	rjmp	End_TempCorrection
+
+TempCorrection:
+	lds	Reg0,M_LedTemp		; Reg0= Tntc (degC)
 	subi	Reg0,25			; Calculate Tntc-25deg
 	brcc	TempOk			; Ignore if under 25deg
 	clr	Reg0			;
 TempOk:					; Reg0= Estimated LED Junction Temperature rise above 25degC
 	sbrc	Reg0,7			; Check for Temperature rise >127 degC
-	ldi	Reg0,$7F			; Max Temperature rise is 127 degC			
+	ldi	Reg0,0x7F			; Max Temperature rise is 127 degC			
 	sts	Trise,Reg0			;
 	
 ;* ------------------------------------------------------------------------
 ;*  Ch1/Red Temperature Correction & Sensitivity:
 ;* ------------------------------------------------------------------------
 	
+	
 	clr	Reg2
 	lds	Reg0,Ch1_CorrTjc		; Ch1 Vf=2.6V, Rtjc=3.5degC/W
 	tst	Reg0			; = 2.6*3.5*2^4=146
 	breq	Ch1_NoTjSimulation		;
 
-	lds	Reg1,Ch1_DAC		; Calculate Tj rise
+	lds	Reg1,Ch1_DACH		; Calculate Tj rise
 	lds	Reg2,MaxCurrentLF		; Get max Current (A*256)
 	mul	Reg1,Reg2			;
 	mov	Reg2,R1			;
@@ -6835,7 +7428,7 @@ Ch1_NoTjSimulation:
 
 	lds	Reg0,SensCh1		; Apply RGBW Sensitivity
 	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg0,EmitterSens		; Or TW Sensitivity
+	lds	Reg0,TWSens			; Or TW Sensitivity
 	cpse	Reg0,FF			;
 	rcall	Mul_8x16			;
 #endif
@@ -6910,7 +7503,7 @@ Ch1_StoreTempCorr:
 	tst	Reg0			;
 	breq	Ch2_NoTjSimulation		;
 
-	lds	Reg1,Ch2_DAC		; Calculate Tj rise
+	lds	Reg1,Ch2_DACH		; Calculate Tj rise
 	lds	Reg2,MaxCurrentLF		; Get max Current (A*256)
 	mul	Reg1,Reg2			;
 	mov	Reg2,R1			;
@@ -6939,7 +7532,7 @@ Ch2_NoTjSimulation:
 
 	lds	Reg0,SensCh2		; Apply RGBW Sensitivity
 	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg0,EmitterSens		; Or TW Sensitivity
+	lds	Reg0,TWSens			; Or TW Sensitivity
 	cpse	Reg0,FF			;
 	rcall	Mul_8x16			;
 #endif
@@ -7014,7 +7607,7 @@ Ch2_StoreTempCorr:
 	tst	Reg0			;
 	breq	Ch3_NoTjSimulation		;
 
-	lds	Reg1,Ch3_DAC		; Calculate Tj rise
+	lds	Reg1,Ch3_DACH		; Calculate Tj rise
 	lds	Reg2,MaxCurrentLF		; Get max Current (A*256)
 	mul	Reg1,Reg2			;
 	mov	Reg2,R1			;
@@ -7043,7 +7636,7 @@ Ch3_NoTjSimulation:
 		
 	lds	Reg0,SensCh3		; Apply RGBW Sensitivity
 	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg0,EmitterSens		; Or TW Sensitivity
+	lds	Reg0,TWSens			; Or TW Sensitivity
 	cpse	Reg0,FF			;
 	rcall	Mul_8x16			;
 #endif
@@ -7127,7 +7720,7 @@ Ch3_StoreTempCorr:
 
 	lds	Reg0,SensCh4		; Apply RGBW Sensitivity
 	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg0,EmitterSens		; Or TW Sensitivity
+	lds	Reg0,TWSens			; Or TW Sensitivity
 	cpse	Reg0,FF			;
 	rcall	Mul_8x16			;
 #endif
@@ -7245,11 +7838,30 @@ CalculateGain:
 	sts	Ch4_PwmH,Reg2		;
 	sts	Ch4_PwmL,Reg1		;
 End_Clipping:
+End_TempCorrection:
+
+;* ------------------------------------------------------------------------
+;*  Parallel Mode:
+;* ------------------------------------------------------------------------
+
+	sbrs	F_Parallel,Parallel
+	rjmp	Channel1SetDAC
+
+	lds	Reg1,Ch1_PwmH		;
+	lds	Reg0,Ch1_PwmL		;
+	sts	Ch2_PwmH,Reg1		;
+	sts	Ch2_PwmL,Reg0		;
+
+	lds	Reg1,Ch3_PwmH		;
+	lds	Reg0,Ch3_PwmL		;
+	sts	Ch4_PwmH,Reg1		;
+	sts	Ch4_PwmL,Reg0		;
 
 ;* ------------------------------------------------------------------------
 ;*  Channel1 Set DAC:
 ;* ------------------------------------------------------------------------
 
+Channel1SetDAC:
 	lds	Reg2,Ch1_DimH		; Get DIM value
 	lds	Reg1,Ch1_DimL		; 
 
@@ -7258,16 +7870,16 @@ End_Clipping:
 	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg1,Master_DimL		;
 
-	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
-	
+	lds	Reg0,ModeFlagsL
+	sbrs	Reg0,ModeChangeOver
 	sbrs	F_IdentifyActive,IdentifyActive
-	sbrs	F_TWChangeOver,TWChangeOver
 	rjmp	Ch1_SetDAC
 			
-	lds	Reg2,Ch12XO_DacH
-	lds	Reg1,Ch12XO_DacL
+	lds	Reg2,XO_DacH
+	lds	Reg1,XO_DacL
 
 Ch1_SetDAC:
+	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
 	rcall	Mul_8x16			;
 
 	ldi	Reg0,DacMinimumHF		; Get min DAC Setting for HF Switching
@@ -7281,7 +7893,7 @@ Ch1_SetDAC_:
 	ser	Reg2
 	ser	Reg1
 #endif
-	sts	Ch1_DAC,Reg2
+	sts	Ch1_DACH,Reg2
 	rcall	Set_DAC1			; Write data to DAC
 
 ;* ------------------------------------------------------------------------
@@ -7359,6 +7971,7 @@ Ch1_EndSetComp:
 ;*  Channel2 Set DAC:
 ;* ------------------------------------------------------------------------
 
+Channel2SetDAC:
 	lds	Reg2,Ch2_DimH		; Get PWM value
 	lds	Reg1,Ch2_DimL		; 
 
@@ -7367,16 +7980,16 @@ Ch1_EndSetComp:
 	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg1,Master_DimL		;
 
-	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
-	
+	lds	Reg0,ModeFlagsL
+	sbrs	Reg0,ModeChangeOver
 	sbrs	F_IdentifyActive,IdentifyActive
-	sbrs	F_TWChangeOver,TWChangeOver
 	rjmp	Ch2_SetDAC
 			
-	lds	Reg2,Ch12XO_DacH
-	lds	Reg1,Ch12XO_DacL
+	lds	Reg2,XO_DacH
+	lds	Reg1,XO_DacL
 
 Ch2_SetDAC:
+	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
 	rcall	Mul_8x16			;
 
 	ldi	Reg0,DacMinimumHF		; Get min DAC Setting for HF Switching
@@ -7390,7 +8003,7 @@ Ch2_SetDAC_:
 	ser	Reg2
 	ser	Reg1
 #endif
-	sts	Ch2_DAC,Reg2
+	sts	Ch2_DACH,Reg2
 	rcall	Set_DAC2			; Write data to DAC
 
 ;* ------------------------------------------------------------------------
@@ -7476,16 +8089,16 @@ Ch2_EndSetComp:
 	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg1,Master_DimL		;
 
-	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
-	
+	lds	Reg0,ModeFlagsL
+	sbrs	Reg0,ModeChangeOver
 	sbrs	F_IdentifyActive,IdentifyActive
-	sbrs	F_TWChangeOver,TWChangeOver
 	rjmp	Ch3_SetDAC
 			
-	lds	Reg2,Ch34XO_DacH
-	lds	Reg1,Ch34XO_DacL
+	lds	Reg2,XO_DacH
+	lds	Reg1,XO_DacL
 
 Ch3_SetDAC:
+	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
 	rcall	Mul_8x16			;
 
 	ldi	Reg0,DacMinimumHF		; Get min DAC Setting for HF Switching
@@ -7501,7 +8114,7 @@ Ch3_SetDAC_:
 #endif
 	sts	DACB_CH1DATA,Reg1		; Write data to DAC
 	sts	DACB_CH1DATA+1,Reg2		;
-	sts	Ch3_DAC,Reg2
+	sts	Ch3_DACH,Reg2
 
 ;* ------------------------------------------------------------------------
 ;*  Channel3 Set EnableMF/EnableLF Flags:
@@ -7586,16 +8199,16 @@ Ch3_EndSetComp:
 	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg1,Master_DimL		;
 
-	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
-	
+	lds	Reg0,ModeFlagsL
+	sbrs	Reg0,ModeChangeOver
 	sbrs	F_IdentifyActive,IdentifyActive
-	sbrs	F_TWChangeOver,TWChangeOver
 	rjmp	Ch4_SetDAC
 			
-	lds	Reg2,Ch34XO_DacH
-	lds	Reg1,Ch34XO_DacL
+	lds	Reg2,XO_DacH
+	lds	Reg1,XO_DacL
 
 Ch4_SetDAC:
+	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
 	rcall	Mul_8x16			;
 
 	ldi	Reg0,DacMinimumHF		; Get min DAC Setting for HF Switching
@@ -7611,7 +8224,7 @@ Ch4_SetDAC_:
 #endif
 	sts	DACB_CH0DATA,Reg1		; Write data to DAC
 	sts	DACB_CH0DATA+1,Reg2		;
-	sts	Ch4_DAC,Reg2
+	sts	Ch4_DACH,Reg2
 
 ;* ------------------------------------------------------------------------
 ;*  Channel4 Set EnableMF/EnableLF Flags:
@@ -7688,7 +8301,8 @@ Ch4_EndSetComp:
 ;*  Power Limiter:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,Ch1_DAC
+PowerLimiter:
+	lds	Reg0,Ch1_DACH
 	lds	Reg1,VfMaxCh1
 	mul	Reg0,Reg1
 	mov	Reg5,R1
@@ -7700,7 +8314,7 @@ Ch4_EndSetComp:
 	mov	Reg9,Reg3
 	mov	Reg8,Reg2
 
-	lds	Reg0,Ch2_DAC
+	lds	Reg0,Ch2_DACH
 	lds	Reg1,VfMaxCh2
 	mul	Reg0,Reg1
 	mov	Reg5,R1
@@ -7712,7 +8326,7 @@ Ch4_EndSetComp:
 	add	Reg8,Reg2
 	adc	Reg9,Reg3
 
-	lds	Reg0,Ch3_DAC
+	lds	Reg0,Ch3_DACH
 	lds	Reg1,VfMaxCh3
 	mul	Reg0,Reg1
 	mov	Reg5,R1
@@ -7724,7 +8338,7 @@ Ch4_EndSetComp:
 	add	Reg8,Reg2
 	adc	Reg9,Reg3
 
-	lds	Reg0,Ch4_DAC
+	lds	Reg0,Ch4_DACH
 	lds	Reg1,VfMaxCh4
 	mul	Reg0,Reg1
 	mov	Reg5,R1
@@ -7829,7 +8443,7 @@ Ch1_DIMlevel2:
 	lsr	Reg4
 	ror	Reg3
 
-	ldi	Reg2,$FA
+	ldi	Reg2,0xFA
 	clr	Reg1
 	clr	Reg0
 	rcall	Div_24_24			; Reg1:Reg0= PWM Period
@@ -7841,9 +8455,14 @@ Ch1_DIMlevel1:
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency));
 
 Ch1_SetPeriod:
-	andi	Reg0,~$03			;
+	andi	Reg0,~0x03			;
 	sts	Ch1_PerH,Reg1		;
 	sts	Ch1_PerL,Reg0		;
+
+	sbrc	F_Parallel,Parallel
+	sts	Ch2_PerH,Reg1		;
+	sbrc	F_Parallel,Parallel
+	sts	Ch2_PerL,Reg0		;
 
 ;* ------------------------------------------------------------------------
 ;*  Channel1 Calculate PWM Compare Values:
@@ -7877,7 +8496,7 @@ Ch1_PWMOn:
 	ldi	Reg1,(1<<PIN_PWM1_EN)		; Pin PWM_EN high (Pin is Inverted)
 	sts	PortCLR_PWM1_EN,Reg1		;
 
-	ldi	Reg1,$A0
+	ldi	Reg1,0xC0
 	cp	Reg1,Reg3
 	brcc	Ch1_PWMOn_
 	andi	Reg0,~Ch1EN_CC_bm		; Disable PWM Output Compare
@@ -7888,11 +8507,11 @@ Ch1_PWMOn_:
 	brne	Ch1_PWM
 
 Ch1_PWMMax:
-	ldi	Reg1,(1<<PIN_PWM1)		; Pin PWM low
-	sts	PortCLR_PWM1,Reg1		;
-
 	andi	Reg0,~(Ch1_CC_bm|Ch1EN_CC_bm)	; Disable PWM Output Compare
 
+	ldi	Reg1,(1<<PIN_PWM1)		; Pin PWM low
+	sts	PortCLR_PWM1,Reg1		;
+	
 Ch1_PWM:
 	sts	Ch1_CC,Reg0			; Save CompareChannel Register
 
@@ -7923,6 +8542,11 @@ Ch1_SetPWMLF_:
 	sts	Ch1_PWMLH,Reg7		; Set PWM LowFreq
 	sts	Ch1_PWMLL,Reg6		;
 
+	sbrc	F_Parallel,Parallel
+	sts	Ch2_PWMLH,Reg7
+	sbrc	F_Parallel,Parallel
+	sts	Ch2_PWMLL,Reg6
+
 	lds	Reg5,Ch1_LFMFCompFactorH
 	lds	Reg4,Ch1_LFMFCompFactorL
 	cpse	Reg5,FF
@@ -7942,6 +8566,11 @@ Ch1_SetPWMMF_:
 	sts	Ch1_PWMMH,Reg7		; Set PWM MidFreq
 	sts	Ch1_PWMML,Reg6		;
 
+	sbrc	F_Parallel,Parallel
+	sts	Ch2_PWMMH,Reg7
+	sbrc	F_Parallel,Parallel
+	sts	Ch2_PWMML,Reg6
+
 	lds	Reg5,Ch1_MFHFCompFactorH
 	lds	Reg4,Ch1_MFHFCompFactorL
 	cpse	Reg5,FF
@@ -7959,7 +8588,7 @@ Ch1_SetPWMHF:
 	mov	Reg6,Reg8
 Ch1_SetPWMHF_:
 
-	lds	Reg0,Ch1_DAC		; Compensate Risetime
+	lds	Reg0,Ch1_DACH		; Compensate Risetime
 	lds	Reg1,RiseTimeCh1		; Get Risetime in ns
 	com	Reg0			;
 	mul	Reg1,Reg0			;
@@ -7972,17 +8601,25 @@ Ch1_SetPWMHF_:
 	sts	Ch1_PWMHH,Reg7		; Set PWM HighFreq
 	sts	Ch1_PWMHL,Reg6		;
 
+	sbrc	F_Parallel,Parallel
+	sts	Ch2_PWMHH,Reg7
+	sbrc	F_Parallel,Parallel
+	sts	Ch2_PWMHL,Reg6
+End_Ch1_CalculatePWM:
+
 ;* ------------------------------------------------------------------------
 ;*  Calculate PWM Compare Values Channel2:
 ;* ------------------------------------------------------------------------
 
+	sbrc	F_Parallel,Parallel
+	rjmp	Ch2_End_SetPeriod
+
 	lds	Reg0,NrOutputs
 	cpi	Reg0,2
 	brcc	Ch2_CalculatePWM
-	rjmp	End_CalculatePWM
+	rjmp	End_Ch2_CalculatePWM
 
 Ch2_CalculatePWM:
-
 
 ;* ------------------------------------------------------------------------
 ;*  Calculate Ch2 PWM Period:
@@ -8018,7 +8655,7 @@ Ch2_DIMlevel2:
 	lsr	Reg4
 	ror	Reg3
 
-	ldi	Reg2,$FA
+	ldi	Reg2,0xFA
 	clr	Reg1
 	clr	Reg0
 	rcall	Div_24_24			; Reg1:Reg0= PWM Period
@@ -8030,9 +8667,10 @@ Ch2_DIMlevel1:
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency));
 
 Ch2_SetPeriod:
-	andi	Reg0,~$03			;
+	andi	Reg0,~0x03			;
 	sts	Ch2_PerH,Reg1		;
 	sts	Ch2_PerL,Reg0		;
+Ch2_End_SetPeriod:
 
 ;* ------------------------------------------------------------------------
 ;*  Channel2 Calculate PWM Compare Values:
@@ -8048,12 +8686,12 @@ Ch2_SetPeriod:
 	brne	Ch2_PWMOn
 
 Ch2_PWMOff:
+	andi	Reg0,~(Ch2_CC_bm|Ch2EN_CC_bm)	; Disable PWM Output Compares
+	sts	Ch2_CC,Reg0			; Save CompareChannel Register
+
 	clr	PIN_PWM2En_Set		; For Fast Interrupt
 	ldi	Reg1,(1<<PIN_PWM2_EN_)		;
 	sts	PIN_PWM2En_Clr,Reg1		;
-
-	andi	Reg0,~(Ch2_CC_bm|Ch2EN_CC_bm)	; Disable PWM Output Compares
-	sts	Ch2_CC,Reg0			; Save CompareChannel Register
 
 	ldi	Reg1,(1<<PIN_PWM2)		; Pin PWM high
 	sts	PortSET_PWM2,Reg1		;
@@ -8065,19 +8703,19 @@ Ch2_PWMOff:
 	rjmp	Ch2_SetPWM
 	
 Ch2_PWMOn:
-	ldi	Reg1,(1<<PIN_PWM2_EN_)		; For Fast Interrupt
-	mov	PIN_PWM2En_Set,Reg1		;
-	sts	PIN_PWM2En_Clr,Reg1		;
-
 	ori	Reg0,Ch2_CC_bm		; Enable PWM Output Compare
 	sbrc	F_PCB_V03,PCB_V03		;
 	ori	Reg0,Ch2EN_CC_bm		;
+
+	ldi	Reg1,(1<<PIN_PWM2_EN_)		; For Fast Interrupt
+	mov	PIN_PWM2En_Set,Reg1		;
+	sts	PIN_PWM2En_Clr,Reg1		;
 
 	ldi	Reg1,(1<<PIN_PWM2_EN)		; Pin PWM_EN high (Pin is Inverted)
 	sbrc	F_PCB_V03,PCB_V03		;
 	sts	PortCLR_PWM2_EN,Reg1		;
 
-	ldi	Reg1,$A0
+	ldi	Reg1,0xC0
 	cp	Reg1,Reg3
 	brcc	Ch2_PWMOn_
 
@@ -8090,11 +8728,11 @@ Ch2_PWMOn_:
 	brne	Ch2_PWM
 
 Ch2_PWMMax:
-	ldi	Reg1,(1<<PIN_PWM2)		; Pin PWM low
-	sts	PortCLR_PWM2,Reg1		;
-
 	andi	Reg0,~Ch2_CC_bm		; Disable PWM Output Compare
 
+	ldi	Reg1,(1<<PIN_PWM2)		; Pin PWM low
+	sts	PortCLR_PWM2,Reg1		;
+	
 Ch2_PWM:
 	sts	Ch2_CC,Reg0			; Save CompareChannel Register
 
@@ -8103,6 +8741,9 @@ Ch2_PWM:
 	rcall	Mul_16x16			; Adjust PWM to Period
 
 Ch2_SetPWM:
+	sbrc	F_Parallel,Parallel
+	rjmp	End_Ch2_CalculatePWM
+
 	sbrc	F_BlockMF,BlockMF
 	rjmp	Ch2_SetPWMHF
 	sbrc	F_BlockLF,BlockLF
@@ -8161,7 +8802,7 @@ Ch2_SetPWMHF:
 	mov	Reg6,Reg8
 Ch2_SetPWMHF_:
 
-	lds	Reg0,Ch2_DAC		; Compensate Risetime
+	lds	Reg0,Ch2_DACH		; Compensate Risetime
 	lds	Reg1,RiseTimeCh2		; Get Risetime in ns
 	com	Reg0			;
 	mul	Reg1,Reg0			;
@@ -8173,13 +8814,19 @@ Ch2_SetPWMHF_:
 
 	sts	Ch2_PWMHH,Reg7		; Set PWM HighFreq
 	sts	Ch2_PWMHL,Reg6		;
+End_Ch2_CalculatePWM:
 
 ;* ------------------------------------------------------------------------
 ;*  Calculate PWM Compare Values Channel3:
 ;* ------------------------------------------------------------------------
 
+Ch3_CalculatePWM_:
+	ldi	Reg1,3
+	sbrc	F_Parallel,Parallel
+	ldi	Reg1,2
+
 	lds	Reg0,NrOutputs
-	cpi	Reg0,3
+	cp	Reg0,Reg1
 	brcc	Ch3_CalculatePWM
 	rjmp	End_CalculatePWM
 
@@ -8218,7 +8865,7 @@ Ch3_DIMlevel2:
 	lsr	Reg4
 	ror	Reg3
 
-	ldi	Reg2,$FA
+	ldi	Reg2,0xFA
 	clr	Reg1
 	clr	Reg0
 	rcall	Div_24_24			; Reg1:Reg0= PWM Period
@@ -8230,9 +8877,14 @@ Ch3_DIMlevel1:
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency));
 
 Ch3_SetPeriod:
-	andi	Reg0,~$03			;
+	andi	Reg0,~0x03			;
 	sts	Ch3_PerH,Reg1		;
 	sts	Ch3_PerL,Reg0		;
+
+	sbrc	F_Parallel,Parallel
+	sts	Ch4_PerH,Reg1
+	sbrc	F_Parallel,Parallel
+	sts	Ch4_PerL,Reg0
 
 ;* ------------------------------------------------------------------------
 ;*  Channel3 Calculate PWM Compare Values:
@@ -8248,12 +8900,12 @@ Ch3_SetPeriod:
 	brne	Ch3_PWMOn
 
 Ch3_PWMOff:
+	andi	Reg0,~(Ch3_CC_bm|Ch3EN_CC_bm)	; Disable PWM Output Compare
+	sts	Ch3_CC,Reg0			; Save CompareChannel Register
+
 	clr	PIN_PWM3En_Set		; For Fast Interrupt
 	ldi	Reg1,(1<<PIN_PWM3_EN_)		;
 	sts	PIN_PWM3En_Clr,Reg1		;
-
-	andi	Reg0,~(Ch3_CC_bm|Ch3EN_CC_bm)	; Disable PWM Output Compare
-	sts	Ch3_CC,Reg0			; Save CompareChannel Register
 
 	ldi	Reg1,(1<<PIN_PWM3)		; Pin PWM high
 	sts	PortSET_PWM3,Reg1		;
@@ -8265,19 +8917,19 @@ Ch3_PWMOff:
 	rjmp	Ch3_SetPWM
 	
 Ch3_PWMOn:
-	ldi	Reg1,(1<<PIN_PWM3_EN_)		; For Fast Interrupt
-	mov	PIN_PWM3En_Set,Reg1		;
-	sts	PIN_PWM3En_Clr,Reg1		;
-
 	ori	Reg0,Ch3_CC_bm		; Enable PWM Output Compare
 	sbrc	F_PCB_V03,PCB_V03		;
 	ori	Reg0,Ch3EN_CC_bm		;
+
+	ldi	Reg1,(1<<PIN_PWM3_EN_)		; For Fast Interrupt
+	mov	PIN_PWM3En_Set,Reg1		;
+	sts	PIN_PWM3En_Clr,Reg1		;
 
 	ldi	Reg1,(1<<PIN_PWM3_EN)		; Pin PWM_EN high (Pin is Inverted)
 	sbrc	F_PCB_V03,PCB_V03		;
 	sts	PortCLR_PWM3_EN,Reg1		;
 
-	ldi	Reg1,$A0
+	ldi	Reg1,0xC0
 	cp	Reg1,Reg3
 	brcc	Ch3_PWMOn_
 
@@ -8290,10 +8942,10 @@ Ch3_PWMOn_:
 	brne	Ch3_PWM
 
 Ch3_PWMMax:
+	andi	Reg0,~Ch3_CC_bm		; Disable PWM Output Compare
+
 	ldi	Reg1,(1<<PIN_PWM3)		; Pin PWM low
 	sts	PortCLR_PWM3,Reg1		;
-
-	andi	Reg0,~Ch3_CC_bm		; Disable PWM Output Compare
 
 Ch3_PWM:
 	sts	Ch3_CC,Reg0			; Save CompareChannel Register
@@ -8325,6 +8977,11 @@ Ch3_SetPWMLF_:
 	sts	Ch3_PWMLH,Reg7		; Set PWM LowFreq
 	sts	Ch3_PWMLL,Reg6		;
 
+	sbrc	F_Parallel,Parallel
+	sts	Ch4_PWMLH,Reg7
+	sbrc	F_Parallel,Parallel
+	sts	Ch4_PWMLL,Reg6
+	
 	lds	Reg5,Ch3_LFMFCompFactorH
 	lds	Reg4,Ch3_LFMFCompFactorL
 	cpse	Reg5,FF
@@ -8344,6 +9001,11 @@ Ch3_SetPWMMF_:
 	sts	Ch3_PWMMH,Reg7		; Set PWM MidFreq
 	sts	Ch3_PWMML,Reg6		;
 
+	sbrc	F_Parallel,Parallel
+	sts	Ch4_PWMMH,Reg7
+	sbrc	F_Parallel,Parallel
+	sts	Ch4_PWMML,Reg6
+
 	lds	Reg5,Ch3_MFHFCompFactorH
 	lds	Reg4,Ch3_MFHFCompFactorL
 	cpse	Reg5,FF
@@ -8361,7 +9023,7 @@ Ch3_SetPWMHF:
 	mov	Reg6,Reg8
 Ch3_SetPWMHF_:
 
-	lds	Reg0,Ch3_DAC		; Compensate Risetime
+	lds	Reg0,Ch3_DACH		; Compensate Risetime
 	lds	Reg1,RiseTimeCh3		; Get Risetime in ns
 	com	Reg0			;
 	mul	Reg1,Reg0			;
@@ -8374,9 +9036,17 @@ Ch3_SetPWMHF_:
 	sts	Ch3_PWMHH,Reg7		; Set PWM HighFreq
 	sts	Ch3_PWMHL,Reg6		;
 
+	sbrc	F_Parallel,Parallel
+	sts	Ch4_PWMHH,Reg7
+	sbrc	F_Parallel,Parallel
+	sts	Ch4_PWMHL,Reg6
+
 ;* ------------------------------------------------------------------------
 ;*  Calculate PWM Compare Values Channel4:
 ;* ------------------------------------------------------------------------
+
+	sbrc	F_Parallel,Parallel
+	rjmp	Ch4_End_SetPeriod
 
 	lds	Reg0,NrOutputs
 	cpi	Reg0,4
@@ -8419,7 +9089,7 @@ Ch4_DIMlevel2:
 	lsr	Reg4
 	ror	Reg3
 
-	ldi	Reg2,$FA
+	ldi	Reg2,0xFA
 	clr	Reg1
 	clr	Reg0
 	rcall	Div_24_24			; Reg1:Reg0= PWM Period
@@ -8431,9 +9101,10 @@ Ch4_DIMlevel1:
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency));
 
 Ch4_SetPeriod:
-	andi	Reg0,~$03			;
+	andi	Reg0,~0x03			;
 	sts	Ch4_PerH,Reg1		;
 	sts	Ch4_PerL,Reg0		;
+Ch4_End_SetPeriod:
 
 ;* ------------------------------------------------------------------------
 ;*  Channel4 Calculate PWM Compare Values:
@@ -8449,12 +9120,12 @@ Ch4_SetPeriod:
 	brne	Ch4_PWMOn
 
 Ch4_PWMOff:
+	andi	Reg0,~(Ch4_CC_bm|Ch4EN_CC_bm)	; Disable PWM Output Compare
+	sts	Ch4_CC,Reg0			; Save CompareChannel Register
+
 	clr	PIN_PWM4En_Set		; For Fast Interrupt
 	ldi	Reg1,(1<<PIN_PWM4_EN_)		;
 	mov	PIN_PWM4En_Clr,Reg1		;
-
-	andi	Reg0,~(Ch4_CC_bm|Ch4EN_CC_bm)	; Disable PWM Output Compare
-	sts	Ch4_CC,Reg0			; Save CompareChannel Register
 
 	ldi	Reg1,(1<<PIN_PWM4)		; Pin PWM high
 	sts	PortSET_PWM4,Reg1		;
@@ -8466,19 +9137,19 @@ Ch4_PWMOff:
 	rjmp	Ch4_SetPWM
 	
 Ch4_PWMOn:
-	ldi	Reg1,(1<<PIN_PWM4_EN_)		; For Fast Interrupt
-	mov	PIN_PWM4En_Set,Reg1		;
-	mov	PIN_PWM4En_Clr,Reg1		;
-
 	ori	Reg0,Ch4_CC_bm		; Enable PWM Output Compare
 	sbrc	F_PCB_V03,PCB_V03		;
 	ori	Reg0,Ch4EN_CC_bm		;
+
+	ldi	Reg1,(1<<PIN_PWM4_EN_)		; For Fast Interrupt
+	mov	PIN_PWM4En_Set,Reg1		;
+	mov	PIN_PWM4En_Clr,Reg1		;
 
 	ldi	Reg1,(1<<PIN_PWM4_EN)		; Pin PWM_EN high (Pin is Inverted)
 	sbrc	F_PCB_V03,PCB_V03		;
 	sts	PortCLR_PWM4_EN,Reg1		;
 
-	ldi	Reg1,$A0
+	ldi	Reg1,0xC0
 	cp	Reg1,Reg3
 	brcc	Ch4_PWMOn_
 
@@ -8491,10 +9162,10 @@ Ch4_PWMOn_:
 	brne	Ch4_PWM
 
 Ch4_PWMMax:
+	andi	Reg0,~Ch4_CC_bm		; Disable PWM Output Compare
+
 	ldi	Reg1,(1<<PIN_PWM4)		; Pin PWM low
 	sts	PortCLR_PWM4,Reg1		;
-
-	andi	Reg0,~Ch4_CC_bm		; Disable PWM Output Compare
 
 Ch4_PWM:
 	sts	Ch4_CC,Reg0			; Save CompareChannel Register
@@ -8504,6 +9175,9 @@ Ch4_PWM:
 	rcall	Mul_16x16			; Adjust PWM to Period
 
 Ch4_SetPWM:
+	sbrc	F_Parallel,Parallel
+	rjmp	End_Ch4_CalculatePWM
+
 	sbrc	F_BlockMF,BlockMF
 	rjmp	Ch4_SetPWMHF
 	sbrc	F_BlockLF,BlockLF
@@ -8562,7 +9236,7 @@ Ch4_SetPWMHF:
 	mov	Reg6,Reg8
 Ch4_SetPWMHF_:
 
-	lds	Reg0,Ch4_DAC		; Compensate Risetime
+	lds	Reg0,Ch4_DACH		; Compensate Risetime
 	lds	Reg1,RiseTimeCh4		; Get Risetime in ns
 	com	Reg0			;
 	mul	Reg1,Reg0			;
@@ -8574,6 +9248,7 @@ Ch4_SetPWMHF_:
 
 	sts	Ch4_PWMHH,Reg7		; Set PWM HighFreq
 	sts	Ch4_PWMHL,Reg6		;
+End_Ch4_CalculatePWM:
 
 End_CalculatePWM:
 	cbr	F_PWMLock,(1<<PWMLock)		; Clear Flag: PWMLock	
@@ -8633,7 +9308,7 @@ Search_DAC_Ch1_:
 	cpi	Reg0,Slave_MCP4725A3_Ch1	; Compare to highest address
 	breq	Search_I2S_Error
 
-	ldi	Reg1,$04
+	ldi	Reg1,0x04
 	add	Reg0,Reg1
 	rjmp	Search_DAC_Ch1_	
 
@@ -8654,7 +9329,7 @@ Search_DAC_Ch2_:
 	cpi	Reg0,Slave_MCP4725A3_Ch2	; Compare to highest address
 	breq	Search_I2S_Error
 
-	ldi	Reg1,$04
+	ldi	Reg1,0x04
 	add	Reg0,Reg1
 	rjmp	Search_DAC_Ch2_	
 
@@ -9150,7 +9825,7 @@ Init_PortA:
 	sts	PORTA_PIN7CTRL,Zero		;
 
 	sts	PORTA_OUT,Zero		; Set pin-settings port A
-	ldi	Reg0,$03			;
+	ldi	Reg0,0x03			;
 	sts	PORTA_DIR,Reg0		;
 
 Init_PortB:
@@ -9160,7 +9835,7 @@ Init_PortB:
 	sts	PORTB_PIN3CTRL,Zero		;
 
 	sts	PORTB_OUT,Zero		; Set pin-settings port B
-	ldi	Reg0,$0C			;
+	ldi	Reg0,0x0C			;
 	sts	PORTB_DIR,Reg0		;
 
 Init_PortC:
@@ -9179,11 +9854,11 @@ Init_PortC:
 	sts	PORTC_PIN6CTRL,Zero		;
 	sts	PORTC_PIN7CTRL,Zero		;
 
-	ldi	Reg0,$11			; Set pin-settings port C 
+	ldi	Reg0,0x11			; Set pin-settings port C 
 	sbrc	F_PCB_V03,PCB_V03		;
-	ldi 	Reg0,$33			;
+	ldi 	Reg0,0x33			;
 	sts	PORTC_OUT,Reg0		;
-	ldi	Reg0,$FF			;
+	ldi	Reg0,0xFF			;
 	sts	PORTC_DIR,Reg0		;
 
 Init_PortD:
@@ -9199,21 +9874,21 @@ Init_PortD:
 	sts	PORTD_PIN6CTRL,Zero		;
 	sts	PORTD_PIN7CTRL,Zero		;
 
-	ldi	Reg0,$1B			; Set pin-settings port D
+	ldi	Reg0,0x1B			; Set pin-settings port D
 	sbrc	F_PCB_V03,PCB_V03		;
-	ldi	Reg0,$3B			;
+	ldi	Reg0,0x3B			;
 	sts	PORTD_OUT,Reg0		;
-	ldi	Reg0,$FB			;
+	ldi	Reg0,0xFB			;
 	sts	PORTD_DIR,Reg0		;
 
 Init_PortE:
 	sts	PORTE_PIN0CTRL,Zero		;
 	sts	PORTE_PIN1CTRL,Zero		;
-	sts	PORTE_PIN2CTRL,Reg2		;
+	sts	PORTE_PIN2CTRL,Zero		;
 	sts	PORTE_PIN3CTRL,Zero		;
 
 	sts	PORTE_OUT,Zero		; Set pin-settings port E
-	ldi	Reg0,$08			;
+	ldi	Reg0,0x08			;
 	sts	PORTE_DIR,Reg0		;
 
 Init_PortR:
@@ -9373,7 +10048,7 @@ IOExpander_Write:
 
 USARTD0_SetDMX:
 	ldi	Reg0,high(13)		; Set USARTD0 baudrate at 250.000bps
-	ori	Reg0,$F0			; Bscale=-1
+	ori	Reg0,0xF0			; Bscale=-1
 	sts	USARTD0_BAUDCTRLB,Reg0		;
 	ldi	Reg0,low(13)		;
 	sts	USARTD0_BAUDCTRLA,Reg0		;
@@ -9397,25 +10072,25 @@ USARTD0_SetDMX:
 USARTD0_Set9k6:
 	ldi	Reg0,low(1555)		; Set baudrate at 9.600bps
 	ldi	Reg1,high(1555)		;
-	ori	Reg1,$D0			; Bscale=-3
+	ori	Reg1,0xD0			; Bscale=-3
 	rjmp	USARTD0_Set
 
 USARTD0_Set19k2:
 	ldi	Reg0,low(1547)		; Set baudrate at 19.200bps
 	ldi	Reg1,high(1547)		;
-	ori	Reg1,$C0			; Bscale=-4
+	ori	Reg1,0xC0			; Bscale=-4
 	rjmp	USARTD0_Set
 
 USARTD0_Set38k4:
 	ldi	Reg0,low(2531)		; Set baudrate at 38.400bps
 	ldi	Reg1,high(2531)		;
-	ori	Reg1,$B0			; Bscale=-5
+	ori	Reg1,0xB0			; Bscale=-5
 	rjmp	USARTD0_Set
 
 USARTD0_Set57k6:
 	ldi	Reg0,low(1010)		; Set baudrate at 57.600bps
 	ldi	Reg1,high(1010)		;
-	ori	Reg1,$B0			; Bscale=-5
+	ori	Reg1,0xB0			; Bscale=-5
 
 USARTD0_Set:
 	sts	USARTD0_BAUDCTRLB,Reg1		; Set USARTD0 baudrate
@@ -9479,6 +10154,8 @@ Init_PWMtimers_:
 	sts	HIRESD_CTRLA,Zero		;
 	sts	HIRESE_CTRLA,Zero		;
 
+;* ------------------------------------------------------------------------
+
 Init_TimerD0:				; TimerD0 is used for PWM1
 	sts	TCD0_INTCTRLA,Zero		; Disable all Interrupts
 	sts	TCD0_INTCTRLB,Zero		;
@@ -9486,7 +10163,8 @@ Init_TimerD0:				; TimerD0 is used for PWM1
 	sts	TCD0_CTRLA,Zero		; Stop Timer
 	sts	TCD0_CTRLB,Zero		;
 
-	sts	TCD0_CNT,Zero		; Reset Timer Counter Register 
+	ldi	Reg0,3*4			; Reset Timer Counter Register 
+	sts	TCD0_CNT,Reg0		;
 	sts	TCD0_CNT+1,Zero		; 
 
 	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency)); Set PWM Period for MinFrequency
@@ -9522,7 +10200,18 @@ Init_TimerD0:				; TimerD0 is used for PWM1
 	sts	TCD0_INTCTRLA,Reg0		;
 
 	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Load Timer/Counter Control RegisterA with CK/1 clock input
+	sbrs	F_Parallel,Parallel
 	sts	TCD0_CTRLA,Reg0		;
+
+;* ------------------------------------------------------------------------
+
+	sbrc	F_Parallel,Parallel
+	rjmp	Init_TimerC1
+
+	lds	Reg2,NrOutputs
+	cpi	Reg2,2
+	brcc	Init_TimerC1
+	ret
 
 Init_TimerC1:				; TimerC1 is used for PWM2
 	sts	TCC1_INTCTRLA,Zero		; Disable all Interrupts
@@ -9566,6 +10255,18 @@ Init_TimerC1:				; TimerC1 is used for PWM2
 
 	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Load Timer/Counter Control RegisterA with CK/1 clock input
 	sts	TCC1_CTRLA,Reg0		;
+	sbrc	F_Parallel,Parallel		; Start Ch1 Timer at the same Time
+	sts	TCD0_CTRLA,Reg0		;
+	
+	ldi	Reg0,3
+	sbrc	F_Parallel,Parallel
+	ldi	Reg0,2
+
+	cp	Reg2,Reg0
+	brcc	Init_TimerD1
+	ret
+
+;* ------------------------------------------------------------------------
 
 Init_TimerD1:				; TimerD1 is used for PWM3
 	sts	TCD1_INTCTRLA,Zero		; Disable all Interrupts
@@ -9574,7 +10275,8 @@ Init_TimerD1:				; TimerD1 is used for PWM3
 	sts	TCD1_CTRLA,Zero		; Stop Timer
 	sts	TCD1_CTRLB,Zero		;
 
-	sts	TCD1_CNT,Zero		; Reset Timer Counter Register 
+	ldi	Reg0,3*4			; Reset Timer Counter Register 
+	sts	TCD1_CNT,Reg0		;
 	sts	TCD1_CNT+1,Zero		; 
 
 	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency)); Set PWM Period for MinFrequency
@@ -9608,8 +10310,18 @@ Init_TimerD1:				; TimerD1 is used for PWM3
 	sts	TCD1_INTCTRLB,Reg0
 
 	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Load Timer/Counter Control RegisterA with CK/1 clock input
+	sbrs	F_Parallel,Parallel
 	sts	TCD1_CTRLA,Reg0		;
+
+	sbrc	F_Parallel,Parallel
+	rjmp	Init_TimerC0
+
+	cpi	Reg2,4
+	brcc	Init_TimerC0
+	ret
 	
+;* ------------------------------------------------------------------------
+
 Init_TimerC0:				; TimerC0 is used for PWM4
 	sts	TCC0_INTCTRLA,Zero		; Disable all Interrupts
 	sts	TCC0_INTCTRLB,Zero		;
@@ -9633,8 +10345,7 @@ Init_TimerC0:				; TimerC0 is used for PWM4
 	sts	TCC0_CCB,Zero		; Reset Timer CompareB Register 
 	sts	TCC0_CCB+1,Zero		;
 
-	ldi	Reg0,4			; Set Timer CompareC Register 
-	sts	TCC0_CCC,Reg0		;
+	sts	TCC0_CCC,Zero		; Set Timer CompareC Register 
 	sts	TCC0_CCC+1,Zero		;
 
 	sts	TCC0_CCD,Zero		; Reset Timer CompareD Register 
@@ -9659,6 +10370,8 @@ Init_TimerC0:				; TimerC0 is used for PWM4
 
 	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Load Timer/Counter Control RegisterA with CK/1 clock input
 	sts	TCC0_CTRLA,Reg0		;
+	sbrc	F_Parallel,Parallel		; Start Ch3 Timer at the same Time
+	sts	TCD1_CTRLA,Reg0		;
 
 	ret
 
@@ -9751,7 +10464,7 @@ Wait_ADC:
 	lds	Reg5,ADCA_CH0_RES		; Get Conversion Result LowByte
 	lds	Reg6,ADCA_CH0_RES+1		; Get Conversion Result HighByte
 
-	ldi	Reg0,$F0
+	ldi	Reg0,0xF0
 	and	Reg5,Reg0
 
 	add	Reg1,Reg5
@@ -9798,7 +10511,7 @@ Init_PLC:
 	ldi	Reg0,1			; Wait 1us
 	call	Wait1us			;
 
-	ldi	Reg0,$05
+	ldi	Reg0,0x05
 	ldi	Reg1,USART_TXCIF_bm		;
 	sts	USARTD0_STATUS,Reg1		; Clear TXCIF
 	sts	USARTD0_DATA,Reg0		; Send data
@@ -9813,7 +10526,7 @@ Init_PLC:
 	sts	USARTD0_DATA,Reg0		; Send data
 	call	USARTD0_UDREIF		; Wait for USART Data Register Empty
 
-	ldi	Reg0,$15
+	ldi	Reg0,0x15
 	ldi	Reg1,USART_TXCIF_bm		;
 	sts	USARTD0_STATUS,Reg1		; Clear TXCIF
 	sts	USARTD0_DATA,Reg0		; Send data
@@ -9842,7 +10555,7 @@ Init_PLC_ReadRegister1:				;
 	dec	Reg1			;
 	brne	Init_PLC_ReadRegister1		;
 
-	ldi	Reg0,$0D			; Read back Register0
+	ldi	Reg0,0x0D			; Read back Register0
 	ldi	Reg1,USART_TXCIF_bm		;
 	sts	USARTD0_STATUS,Reg1		; Clear TXCIF
 	sts	USARTD0_DATA,Reg0		; Send data
@@ -9914,7 +10627,7 @@ PLCreset:
 SetDeviceModes:
 
 ;* ------------------------------------------------------------------------
-;* Set Maximum Output:
+;* Set Maximum Output (Config Setting):
 ;* ------------------------------------------------------------------------
 
 	ldi	Reg0,163			; Multiply with 163/64=2.55, to convert percentage to 8bit
@@ -9931,14 +10644,151 @@ OutputMax:
 	sts	MaximumOutput_,R1
 
 ;* ------------------------------------------------------------------------
-;* Set Mode Flags, NrChannels, NrOutputs:
+;* Set LED NTC Threshold & Hysteresis Values:
 ;* ------------------------------------------------------------------------
 
-	cbr	F_TWChangeOver,(1<<TWChangeOver)	; Clear Flag: TWChangeOver
+	lds	Reg0,EmitterMaxT
+
+	subi	Reg0,55			; Table starts at 55degC,
+	lsl	Reg0			; and has 16bit output
+
+	ldi	zh,high(2*ADCTempTable)		; Start of ADC Temperature Table
+	ldi	zl,low(2*ADCTempTable)		;
+	add	zl,Reg0
+	adc	zh,Zero
+
+	lpm	Reg4,z+			; Get Threshold value
+	lpm	Reg3,z+			;
+
+	sts	ADCLedThresholdTempH,Reg4
+	sts	ADCLedThresholdTempL,Reg3
+
+	ldi	Reg0,LED_NTCTempHysteresis-1
+	lsl	Reg0
+	add	zl,Reg0			; Add to pointer for Off value
+	adc	zh,Zero
+
+	lpm	Reg2,z+			; Get Off value
+	lpm	Reg1,z			;
+
+	sub	Reg3,Reg1
+	sbc	Reg4,Reg2
+
+	clr	Reg2
+	ser	Reg1
+	ser	Reg0
+	clr	Reg5
+	rcall	Div_24_24
+
+	sts	ADCLedTempHysteresisH,Reg1	
+	sts	ADCLedTempHysteresisL,Reg0
+
+;* ------------------------------------------------------------------------
+;* Parallel Mode:
+;* ------------------------------------------------------------------------
+
+	sbrs	F_Parallel,Parallel
+	rjmp	SetModes_EndParallel
+
+	lds	Reg0,SensCh2
+	sts	SensCh3,Reg0
+	sts	SensCh4,Reg0
+
+	lds	Reg0,SensCh1
+	sts	SensCh2,Reg0
+
+	lds	Reg0,RiseTimeCh2
+	sts	RiseTimeCh3,Reg0
+	sts	RiseTimeCh4,Reg0
+
+	lds	Reg0,RiseTimeCh1
+	sts	RiseTimeCh2,Reg0
+
+	lds	Reg0,VfMinCh2
+	sts	VfMinCh3,Reg0
+	sts	VfMinCh4,Reg0
+
+	lds	Reg0,VfMinCh1
+	sts	VfMinCh2,Reg0
+
+	lds	Reg0,VfMaxCh2
+	sts	VfMaxCh3,Reg0
+	sts	VfMaxCh4,Reg0
+
+	lds	Reg0,VfMaxCh1
+	sts	VfMaxCh2,Reg0
+SetModes_EndParallel:
+
+;* ------------------------------------------------------------------------
+;* Set Mode Flags, NrChannels, NrOutputs:
+;* ------------------------------------------------------------------------
+	
 	cbr	F_TunableMode,(1<<TunableMode)	; Clear Flag: TunableMode
 
 	lds	Reg0,DeviceMode
-	andi	Reg0,$0F
+	andi	Reg0,0x0F
+
+	lds	Reg1,Key			; If no Extended Table, goto old
+	cpi	Reg1,0xAB			;
+	brne	SetDeviceModes_Old		;
+	lds	Reg1,Key+1			;
+	cpi	Reg1,0xBA			;
+	brne	SetDeviceModes_Old		;
+
+SetDeviceModes_:
+	ldi	yl,low(ModeDefM1)
+	ldi	yh,high(ModeDefM1)
+	lsl	Reg0
+	lsl	Reg0
+	add	yl,Reg0
+	adc	yh,Zero
+
+	ld	Reg0,y+			; Get ModeType
+	tst	Reg0
+	brne	SetDeviceModes__
+	
+	ldi	yl,low(ModeDefM1)		; Mode does not exist, Set to M1
+	ldi	yh,high(ModeDefM1)		;
+	ld	Reg0,y+			; Get ModeH
+	sts	DeviceMode,Zero
+
+SetDeviceModes__:
+	dec	Reg0			; Set ModeType
+	sts	ModeType,Reg0		;
+
+	ld	Reg0,y+			; Get Channels
+	mov	Reg1,Reg0			;
+	swap	Reg1			;
+	andi	Reg1,0x07			;
+	inc	Reg1			;
+	sts	NrChannels,Reg1		;
+	andi	Reg0,0x03			;
+	inc	Reg0			;
+	sts	NrOutputs,Reg0		;
+
+	ld	Reg0,y+			; Get DeviceFlags, (HighByte not yet used)
+	sts	ModeFlagsH,Reg0		;
+	ld	Reg0,y			;
+	sts	ModeFlagsL,Reg0		;
+
+	bst	Reg0,ModeTunable
+	bld	F_TunableMode,TunableMode
+
+	bst	Reg0,ModeParallel
+	bld	F_Parallel,Parallel
+
+	rjmp	End_SetModes
+
+;* ------------------------------------------------------------------------
+
+SetDeviceModes_Old:				; Only for WRGB Types
+	cpi	Reg0,MaxModes
+	brcs	SetDeviceModes_Old_
+
+	clr	Reg0
+	sts	DeviceMode,Reg0
+
+SetDeviceModes_Old_:
 
 ;* ------------------------------------------------------------------------
 ;* Mode M1, Master RGBW:
@@ -10074,47 +10924,6 @@ End_SetModeM7:
 	rjmp	SetModeM1
 
 End_SetModes:
-
-;* ------------------------------------------------------------------------
-;* Set LED NTC Threshold & Hysteresis Values:
-;* ------------------------------------------------------------------------
-
-	lds	Reg0,EmitterMaxT
-
-	subi	Reg0,55			; Table starts at 55degC,
-	lsl	Reg0			; and has 16bit output
-
-	ldi	zh,high(2*ADCTempTable)		; Start of ADC Temperature Table
-	ldi	zl,low(2*ADCTempTable)		;
-	add	zl,Reg0
-	adc	zh,Zero
-
-	lpm	Reg4,z+			; Get Threshold value
-	lpm	Reg3,z+			;
-
-	sts	ADCLedThresholdTempH,Reg4
-	sts	ADCLedThresholdTempL,Reg3
-
-	ldi	Reg0,LED_NTCTempHysteresis-1
-	lsl	Reg0
-	add	zl,Reg0			; Add to pointer for Off value
-	adc	zh,Zero
-
-	lpm	Reg2,z+			; Get Off value
-	lpm	Reg1,z			;
-
-	sub	Reg3,Reg1
-	sbc	Reg4,Reg2
-
-	clr	Reg2
-	ser	Reg1
-	ser	Reg0
-	clr	Reg5
-	rcall	Div_24_24
-
-	sts	ADCLedTempHysteresisH,Reg1	
-	sts	ADCLedTempHysteresisL,Reg0
-
 	ret
 
 ;* ------------------------------------------------------------------------
@@ -10141,11 +10950,19 @@ CalculateMaxCurrent:
 	lds	Reg2,EmitterMaxItwH		; Maximum Current TW
 	lds	Reg1,EmitterMaxItwL		;
 
-	sbrs	F_TunableMode,TunableMode	; Maximum Current RGBW
-	lds	Reg2,EmitterMaxIrgbwH		;
-	sbrs	F_TunableMode,TunableMode	;
+	sbrc	F_TunableMode,TunableMode
+	rjmp	CalculateMaxCurrent_
+
+	lds	Reg2,EmitterMaxIrgbwH		; Maximum Current RGBW
 	lds	Reg1,EmitterMaxIrgbwL		;
 
+	sbrs	F_Parallel,Parallel
+	rjmp	CalculateMaxCurrent_
+
+	lsr	Reg2			; Current is devided over 2 Channels in 
+	ror	Reg1			; Parallel Mode
+
+CalculateMaxCurrent_:
 	mov	Reg5,Reg2
 	mov	Reg4,Reg1
 
@@ -10224,7 +11041,7 @@ CalculateCurrent:
 ;*  Function  :ReadSettings
 ;*  Purpose   :Read settings from EEPROM
 ;*  Arguments :-
-;*  Uses      :Reg0,Reg1,Reg2, zh:zl
+;*  Uses      :Reg0,Reg1,Reg2, Reg3, Reg4, zh:zl, yh:yl
 ;*  Returns   :-
 ;* ------------------------------------------------------------------------
 
@@ -10232,73 +11049,107 @@ ReadSettings:
 	ldi	zh,high(EEPROM_Settings)
 	ldi	zl,low(EEPROM_Settings)
 
-	ser	Reg2			; Init Checksum
-	ser	Reg1			;
+	mov	Reg4,FF			; Init Checksum
+	mov	Reg3,FF			;
 
-	ld	Reg0,z+			; get data
-	sub	Reg1,Reg0			; Subtract from Checksum 
-	sbc	Reg2,Zero			;
-	sts	SettingsMaj,Reg0		; Store data
+	ld	Reg2,z+			; get data
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+	sts	SettingsMaj,Reg2		; Store data
 
-	ld	Reg0,z+			; get data
-	sub	Reg1,Reg0			; Subtract from Checksum 
-	sbc	Reg2,Zero			;
-	sts	SettingsMin,Reg0		; Store data
+	ld	Reg2,z+			; get data
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+	sts	SettingsMin,Reg2		; Store data
 
-	ld	Reg0,z+			; get data
-	sub	Reg1,Reg0			; Subtract from Checksum 
-	sbc	Reg2,Zero			;
-	sts	DriverID3,Reg0		; Store data	
+	ld	Reg2,z+			; get data
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+	sts	DriverID3,Reg2		; Store data	
 
-	ld	Reg0,z+			; get data
-	sub	Reg1,Reg0			; Subtract from Checksum 
-	sbc	Reg2,Zero			; 
-	sts	DriverID2,Reg0		; Store data
+	ld	Reg2,z+			; get data
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+	sts	DriverID2,Reg2		; Store data
 
-	ld	Reg0,z+			; get data
-	sub	Reg1,Reg0			; Subtract from Checksum 
-	sbc	Reg2,Zero			;
-	sts	DriverID1,Reg0		; Store data
+	ld	Reg2,z+			; get data
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+	sts	DriverID1,Reg2		; Store data
 
-	ld	Reg0,z+			; get data
-	sub	Reg1,Reg0			; Subtract from Checksum 
-	sbc	Reg2,Zero			;
-	sts	DriverID0,Reg0		; Store data
+	ld	Reg2,z+			; get data
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+	sts	DriverID0,Reg2		; Store data
 
-	ld	Reg0,z+			; get data
-	sub	Reg1,Reg0			; Subtract from Checksum 
-	sbc	Reg2,Zero			;
-	sts	DMXaddressH,Reg0		; Store data
+	ld	Reg2,z+			; get data
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+	sts	DMXaddressH,Reg2		; Store data
 
-	ld	Reg0,z+			; get data
-	sub	Reg1,Reg0			; Subtract from Checksum 
-	sbc	Reg2,Zero			;
-	sts	DMXaddressL,Reg0		; Store data
+	ld	Reg2,z+			; get data
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+	sts	DMXaddressL,Reg2		; Store data
 
-	ld	Reg0,z+			; get data
-	sub	Reg1,Reg0			; Subtract from Checksum 
-	sbc	Reg2,Zero			;
-	sts	DeviceMode,Reg0		; Store data
+	ld	Reg2,z+			; get data
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+	sts	DeviceMode,Reg2		; Store data
 
-	ld	Reg0,z+			; get data
-	sub	Reg1,Reg0			; Subtract from Checksum 
-	sbc	Reg2,Zero			;
-	sts	DataFailMode,Reg0		; Store data
+	ld	Reg2,z+			; get data
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+	sts	DataFailMode,Reg2		; Store data
 
-	ld	Reg0,z+			; get data
-	sub	Reg1,Reg0			; Subtract from Checksum 
-	sbc	Reg2,Zero			;
-	sts	MaximumOutput,Reg0		; Store data
 
-	ld	Reg0,z+			; get data
-	sub	Reg1,Reg0			; Subtract from Checksum 
-	sbc	Reg2,Zero			;
-	sts	SettingsFlags,Reg0		; Store data
+	lds	Reg0,Key			; If no Extended Table, goto old
+	cpi	Reg0,0xAB			;
+	brne	ReadSettings_Old		;
+	lds	Reg0,Key+1			;
+	cpi	Reg0,0xBA			;
+	brne	ReadSettings_Old		;
 
-	ld	Reg0,z+			; get checksum_H
-	cp	Reg2,Reg0			; Compare checksum
-	ld	Reg0,z			; get checksum_L
-	cpc	Reg1,Reg0
+	ldi	yh,high(ConfigDef)
+	ldi	yl,low(ConfigDef)
+
+ReadSettingsLoop:
+	ld	Reg2,y+
+	tst	Reg2
+	breq	ReadSettingsChecksum
+
+	movw	Reg1:Reg0,yh:yl		; Save Pointer
+
+	ldi	yh,high(ConfigArray)
+	ldi	yl,low(ConfigArray)
+	add	yl,Reg2
+	adc	yh,Zero
+	ld	Reg2,z+
+	st	y,Reg2
+
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+
+	movw	yh:yl,Reg1:Reg0		; Restore Pointer
+	rjmp	ReadSettingsLoop
+
+
+ReadSettings_Old:
+	ld	Reg2,z+			; get data
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+	sts	MaximumOutput,Reg2		; Store data
+
+	ld	Reg2,z+			; get data
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+	sts	TTWCCTColorRange,Reg2		; Store data
+
+ReadSettingsChecksum:
+	ld	Reg2,z+			; get checksum_H
+	cp	Reg4,Reg2			; Compare checksum
+	ld	Reg2,z			; get checksum_L
+	cpc	Reg3,Reg2
 	breq	Settings_Ok2
 
 	ldi	Reg0,nOk	
@@ -10325,8 +11176,12 @@ DefaultSettings:
 	sts	DMXaddressH,Zero		; Default DMX Address= 1
 	sts	DMXaddressL,Zero		;
 
-	ldi	Reg0,(5-1)			; Default in M5
-	sts	DeviceMode,Reg0		;
+	ldi	Reg1,(5-1)			; WRGB's default in M5
+	lds	Reg0,DefaultMode		;
+	dec	Reg0			;
+	cpse	Reg0,FF			;
+	mov	Reg1,Reg0			;
+	sts	DeviceMode,Reg1		;
 
 	ldi	Reg0,FailStartMax|FailOperationOff	; FailStart: Max, FailOperation: Off
 	sts	DataFailMode,Reg0		;
@@ -10334,80 +11189,115 @@ DefaultSettings:
 	ldi	Reg0,100			; Max Output 100%
 	sts	MaximumOutput,Reg0		;
 
-	sts	SettingsFlags,Zero		; CCT=4000K
+	sts	TTWCCTColorRange,Zero		; CCT=4000K
 
 WriteSettings:
 	rcall	WaitNVMbusy
 
-	ser	Reg2			; Init Checksum
-	ser	Reg1			;
+	mov	Reg4,FF			; Init Checksum
+	mov	Reg3,FF			;
 
 	ldi	zh,high(EEPROM_Settings)
 	ldi	zl,low(EEPROM_Settings)
 
 	ldi	Reg0,FW_Major		; Get data
-	sub	Reg1,Reg0			; Subtract from Checksum
-	sbc	Reg2,Zero			;
+	sub	Reg3,Reg0			; Subtract from Checksum
+	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
 
 	ldi	Reg0,FW_Minor		; Get data
-	sub	Reg1,Reg0			; Subtract from Checksum
-	sbc	Reg2,Zero			;
+	sub	Reg3,Reg0			; Subtract from Checksum
+	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
 
 	lds	Reg0,DriverID3		; Get data
-	sub	Reg1,Reg0			; Subtract from Checksum
-	sbc	Reg2,Zero			;
+	sub	Reg3,Reg0			; Subtract from Checksum
+	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
 
 	lds	Reg0,DriverID2		; Get data
-	sub	Reg1,Reg0			; Subtract from Checksum
-	sbc	Reg2,Zero			;
+	sub	Reg3,Reg0			; Subtract from Checksum
+	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
 
 	lds	Reg0,DriverID1		; Get data
-	sub	Reg1,Reg0			; Subtract from Checksum
-	sbc	Reg2,Zero			;
+	sub	Reg3,Reg0			; Subtract from Checksum
+	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
 
 	lds	Reg0,DriverID0		; Get data
-	sub	Reg1,Reg0			; Subtract from Checksum
-	sbc	Reg2,Zero			;
+	sub	Reg3,Reg0			; Subtract from Checksum
+	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
 
 	lds	Reg0,DMXaddressH		; Get data
-	sub	Reg1,Reg0			; Subtract from Checksum
-	sbc	Reg2,Zero			;
+	sub	Reg3,Reg0			; Subtract from Checksum
+	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
 
 	lds	Reg0,DMXaddressL		; Get data
-	sub	Reg1,Reg0			; Subtract from Checksum
-	sbc	Reg2,Zero			;
+	sub	Reg3,Reg0			; Subtract from Checksum
+	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
 
 	lds	Reg0,DeviceMode		; Get data
-	sub	Reg1,Reg0			; Subtract from Checksum
-	sbc	Reg2,Zero			;
+	sub	Reg3,Reg0			; Subtract from Checksum
+	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
 
 	lds	Reg0,DataFailMode		; Get data
-	sub	Reg1,Reg0			; Subtract from Checksum
-	sbc	Reg2,Zero			;
+	sub	Reg3,Reg0			; Subtract from Checksum
+	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
 
+
+	lds	Reg0,Key			; If no Extended Table, goto old
+	cpi	Reg0,0xAB			;
+	brne	WriteSettings_Old		;
+	lds	Reg0,Key+1			;
+	cpi	Reg0,0xBA			;
+	brne	WriteSettings_Old		;
+
+	ldi	yh,high(ConfigDef)
+	ldi	yl,low(ConfigDef)
+
+WriteSettingsLoop:
+	ld	Reg2,y+
+	tst	Reg2
+	breq	WriteSettingsChecksum
+
+	movw	Reg1:Reg0,yh:yl		; Save Pointer
+
+	ldi	yh,high(ConfigArray)
+	ldi	yl,low(ConfigArray)
+	add	yl,Reg2
+	adc	yh,Zero
+	ld	Reg2,y
+
+	sub	Reg3,Reg2			; Subtract from Checksum 
+	sbc	Reg4,Zero			;
+
+	movw	yh:yl,Reg1:Reg0		; Restore Pointer
+	mov	Reg0,Reg2
+	rcall	WriteEEPROMByte		; Store data
+
+	rjmp	WriteSettingsLoop
+
+WriteSettings_Old:
 	lds	Reg0,MaximumOutput		; Get data
-	sub	Reg1,Reg0			; Subtract from Checksum
-	sbc	Reg2,Zero			;
+	sub	Reg3,Reg0			; Subtract from Checksum
+	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
 
-	lds	Reg0,SettingsFlags		; Get data
-	sub	Reg1,Reg0			; Subtract from Checksum
-	sbc	Reg2,Zero			;
+	lds	Reg0,TTWCCTColorRange		; Get data
+	sub	Reg3,Reg0			; Subtract from Checksum
+	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
-	
-	mov	Reg0,Reg2			; Store Checksum
+
+WriteSettingsChecksum:	
+	mov	Reg0,Reg4			; Store Checksum
 	rcall	WriteEEPROMByte		;
-	mov	Reg0,Reg1			;
+	mov	Reg0,Reg3			;
 	rcall	WriteEEPROMLastByte		;
 
 	ret
@@ -10517,11 +11407,11 @@ ReadMaxTemp:
 
 	ld	Reg1,z+			; get data
 	sub	Reg2,Reg1			; Subtract from Checksum 
-	sts	MaxIntTemp,Reg1		; Store data
+	sts	M_MaxIntTemp,Reg1		; Store data
 
 	ld	Reg1,z+			; get data
 	sub	Reg2,Reg1			; Subtract from Checksum 
-	sts	MaxLedTemp,Reg1		; Store data
+	sts	M_MaxLedTemp,Reg1		; Store data
 
 	ld	Reg1,z			; get data
 	cpse	Reg2,Reg1			; Compare checksum
@@ -10538,8 +11428,8 @@ ReadMaxTemp:
 ;* ------------------------------------------------------------------------
 
 DefaultMaxTemp:
-	sts	MaxIntTemp,Zero
-	sts	MaxLedTemp,Zero
+	sts	M_MaxIntTemp,Zero
+	sts	M_MaxLedTemp,Zero
 
 WriteMaxTemp:
 	rcall	WaitNVMbusy
@@ -10549,11 +11439,11 @@ WriteMaxTemp:
 	ldi	zh,high(EEPROM_MaxTemperatures)
 	ldi	zl,low(EEPROM_MaxTemperatures)
 
-	lds	Reg0,MaxIntTemp		; Get data
+	lds	Reg0,M_MaxIntTemp		; Get data
 	sub	Reg2,Reg0			; Subtract from Checksum
 	rcall	WriteEEPROMByte		; Store data
 
-	lds	Reg0,MaxLedTemp		; Get data
+	lds	Reg0,M_MaxLedTemp		; Get data
 	sub	Reg2,Reg0			; Subtract from Checksum
 	rcall	WriteEEPROMByte		; Store data
 
@@ -10757,13 +11647,13 @@ WriteEEPROMByte:
 	st	z+,Reg0			; Store Byte
 
 	mov	Reg0,zl			; Page Full?
-	andi	Reg0,$1F			;
+	andi	Reg0,0x1F			;
 	cpse	Reg0,Zero			;
 	rjmp	End_WriteEEPROMByte		;
 
-	sbiw	zh:zl,$20			; Move Pointer to Page Start
+	sbiw	zh:zl,0x20			; Move Pointer to Page Start
 	rcall	EEPROM_WritePage		; 
-	adiw	zh:zl,$20			; Restore Pointer
+	adiw	zh:zl,0x20			; Restore Pointer
 
 End_WriteEEPROMByte:
 	pop	Reg0
@@ -10780,7 +11670,7 @@ End_WriteEEPROMByte:
 WriteEEPROMLastByte:
 	st	z,Reg0			; Store Byte
 
-	andi	zl,$E0			; Write Page
+	andi	zl,0xE0			; Write Page
 	rcall	EEPROM_WritePage		;
 
 	ret
@@ -10896,6 +11786,29 @@ SwitchSLEDred:
 	rjmp	WaitSwitchRelease_
 
 ;* ------------------------------------------------------------------------
+;*  Function  :ReadTableFromFlash
+;*  Purpose   :-
+;*  Arguments :zh:zl Address in Flash
+;*  Uses      :-
+;*  Returns   :-
+;* ------------------------------------------------------------------------
+
+ReadTableFromFlash:
+	ldi	yh,high(EmitterType)
+	ldi	yl,low(EmitterType)
+
+	ldi	Reg1,high(64+(4*256)+2+32+32+64+2)		; 64 Settings, 4x256 ColorTable, 2CRC, 32 Monitor, 32 Config, 4*16 Modes, 2 ExtCRC
+	ldi	Reg0,low(64+(4*256)+2+32+32+64+2)
+
+CopyEmitter:
+	lpm	Reg2,z+
+	st	y+,Reg2
+	sbiw	Reg1:Reg0,1
+	brne	CopyEmitter
+
+	ret
+
+;* ------------------------------------------------------------------------
 ;*  Function  :ReadEmitter
 ;*  Purpose   :-
 ;*  Arguments :-
@@ -10914,16 +11827,16 @@ ReadEmitter:
 	ldi	zh,high(ExternProdData)		; Set Destination Pointer
 	ldi	zl,low(ExternProdData)		;
 
-	ldi	Reg1,high(16+64+(4*256)+2)	; Set Read nr. of Bytes
-	ldi	Reg0,low(16+64+(4*256)+2)	;
+	ldi	Reg1,high(16+64+(4*256)+2+32+32+64+2); Set Read nr. of Bytes
+	ldi	Reg0,low(16+64+(4*256)+2+32+32+64+2);
 	sts	UNIOnrBytesH,Reg1		;
 	sts	UNIOnrBytesL,Reg0		;
 
 	sei
 	rcall	UNIO_Read
 
-	ldi	zl,low($40FF*2)		; Bootloader Version address
-	ldi	zh,high($40FF*2)	 	;
+	ldi	zl,low(0x40FF*2)		; Bootloader Version address
+	ldi	zh,high(0x40FF*2)	 	;
 	lpm	Reg1,z+	
 	lpm	Reg0,z+
 
@@ -11182,7 +12095,7 @@ UNIO_ReadByteLoop:
 	call	UNIOread			; Read bit
 	rol	Reg3
 	lds	Reg1,UNIObitRead
-	cpi	Reg1,$0F
+	cpi	Reg1,0x0F
 	in	Reg1,CPU_SREG
 	bst	Reg1,CPU_Z_bp
 	bld	Reg3,0
@@ -11204,12 +12117,12 @@ UNIO_ReadByteLoop:
 
 UNIOwrite1:
 	push	Reg0
-	ldi	Reg0,$0F			; Send 1
+	ldi	Reg0,0x0F			; Send 1
 	rjmp	UNIOwrite_
 
 UNIOwrite0:
 	push	Reg0
-	ldi	Reg0,$F0			; Send 0
+	ldi	Reg0,0xF0			; Send 0
 
 UNIOwrite_:
 	cbr	F_SecBit,(1<<SecBit)		;
@@ -11266,11 +12179,22 @@ CheckEmitterCRC:
 	ldi	yh,high(EmitterType)
 	ldi	yl,low(EmitterType)
 
-	ldi	Reg1,high(64+(4*256))	; Get total Table
-	ldi	Reg0,low(64+(4*256))	;
+	ldi	Reg1,high(64+(4*256))		; Get total Table
+	ldi	Reg0,low(64+(4*256))		;
 
-	mov	Reg4,FF		; Init Checksum
-	mov	Reg3,FF		;
+	lds	Reg2,Key
+	cpi	Reg2,0xAB
+	brne	CheckEmitterCRC_
+	lds	Reg2,Key+1
+	cpi	Reg2,0xBA
+	brne	CheckEmitterCRC_
+
+	ldi	Reg1,high(64+(4*256)+2+32+32+64)	; Get total ExtendedTable
+	ldi	Reg0,low(64+(4*256)+2+32+32+64)	;
+
+CheckEmitterCRC_:
+	mov	Reg4,FF			; Init Checksum
+	mov	Reg3,FF			;
 
 CheckEmitterCRCLoop:
 	ld	Reg2,y+
@@ -11281,8 +12205,8 @@ CheckEmitterCRCLoop:
 	cpc	Reg1,Zero
 	brne	CheckEmitterCRCLoop
 
-	ld	Reg2,y+		; Get CRC
-	ld	Reg1,y		;
+	ld	Reg2,y+			; Get CRC
+	ld	Reg1,y			;
 
 	cp	Reg1,Reg3
 	cpc	Reg2,Reg4
@@ -11489,7 +12413,7 @@ TimerE0_UNIOread_:
 		
 	lds	Reg1,PortIN_EE_IO
 	sbrc	Reg1,Pin_EE_IO
-	ori	Reg0,$0F
+	ori	Reg0,0x0F
 	sts	UNIObitRead,Reg0
 	
 	rjmp	END_TimerE0_UNIO
@@ -11506,7 +12430,7 @@ TimerE0_UNIOwrite:
 
 	sbr	F_SecBit,(1<<SecBit)
 
-	cpi	Reg0,$F0
+	cpi	Reg0,0xF0
 	breq	TimerE0_UNIObitHigh
 
 TimerE0_UNIObitLow:
@@ -11703,7 +12627,7 @@ USART_IZI_SequenceCount:
 
 ResetSequenceCount:
 	lds	Reg1,SequenceCount1
-	cpi	Reg1,$FE
+	cpi	Reg1,0xFE
 	brcs	ResetSequenceCount_
 
 	dec	Reg1
@@ -11731,7 +12655,7 @@ USART_IZI_Receive2ndByte:
 	cbr	F_SecByte,(1<<SecByte)		; Clear flag: SecByte
 
 USART_IZI_ASCII2Bin:
-	subi	Reg1,$30			; $30= '0'
+	subi	Reg1,0x30			; 0x30= '0'
 	brcs	USART_IZI_Error_
 
 	cpi	Reg1,10
@@ -11746,7 +12670,7 @@ USART_IZI_ASCII2Bin:
 USART_IZI_MSB_Ok:
 
 	swap	Reg1
-	subi	Reg0,$30			; $30= '0'
+	subi	Reg0,0x30			; 0x30= '0'
 	brcs	USART_IZI_Error
 
 	cpi	Reg0,10
@@ -11989,7 +12913,7 @@ Send_1stByte:
 
 Bin2ASCII:
 	mov	Reg1,Reg0
-	andi	Reg1,$F0
+	andi	Reg1,0xF0
 	sub	Reg0,Reg1
 
 	swap	Reg1
@@ -12110,7 +13034,7 @@ ADC_RDY_:
 	cp	R1,FF
 	breq	ADC_Ok
 
-	ldi	Reg0,$F0
+	ldi	Reg0,0xF0
 	and	R0,Reg0
 
 	lds	Reg0,ADC_OffsetL
@@ -12124,7 +13048,7 @@ ADC_RDY_:
 ADC_Ok:
 
 	lds	Reg0,ADCA_CH0_MUXCTRL		; Get ADC Mux
-	andi	Reg0,$78			; Isolate channel bits [6..3]
+	andi	Reg0,0x78			; Isolate channel bits [6..3]
 
 	cpi	Reg0,(ADC_Vin<<3)
 	brne	ADC_Next1
@@ -12141,10 +13065,10 @@ ADC_Ok:
 	lsr	R1			;
 	ror	R0			;
 
-	lds	Reg0,Vin			; Calculate Average
+	lds	Reg0,M_Vin			; Calculate Average
 	lds	R0,VinL			;
 	rcall	CalculateAvg8		;
-	sts	Vin,Reg0			;
+	sts	M_Vin,Reg0			;
 	sts	VinL,R0			;
 
 	ldi	Reg0,(ADC_LedNTC<<3)		; Set ADC Mux to LED NTC
@@ -12396,7 +13320,7 @@ PWM1_CountOk:
 	rjmp	PWM1_HF
 
 PWM1_Freq:
-	andi	Reg0,$7F
+	andi	Reg0,0x7F
 	brne	PWM1_SetPWM
 
 	sbrs	F_EnableMF1,EnableMF1
@@ -12549,6 +13473,10 @@ TimerC1_OVF:
 ;*  PWM for Capacitor Switching:
 ;* ------------------------------------------------------------------------
 
+	lds	Reg0,PWM1_Count
+	sbrc	F_Parallel,Parallel
+	rjmp	PWM2_CountOk
+	
 	lds	Reg0,PWM2_Count		; Increment PWM_Counter
 	inc	Reg0			;
 	brne	PWM2_CountOk
@@ -12564,7 +13492,7 @@ PWM2_CountOk:
 	rjmp	PWM2_HF
 
 PWM2_Freq:
-	andi	Reg0,$7F
+	andi	Reg0,0x7F
 	brne	PWM2_SetPWM
 
 	sbrs	F_EnableMF2,EnableMF2
@@ -12738,7 +13666,7 @@ PWM3_CountOk:
 	rjmp	PWM3_HF
 
 PWM3_Freq:
-	andi	Reg0,$7F
+	andi	Reg0,0x7F
 	brne	PWM3_SetPWM
 
 	sbrs	F_EnableMF3,EnableMF3
@@ -12900,6 +13828,10 @@ Ch4_EndSetCaps:
 ;*  PWM for Capacitor Switching:
 ;* ------------------------------------------------------------------------
 
+	lds	Reg0,PWM3_Count
+	sbrc	F_Parallel,Parallel
+	rjmp	PWM4_CountOk
+
 	lds	Reg0,PWM4_Count		; Increment PWM_Counter
 	inc	Reg0			;
 	brne	PWM4_CountOk
@@ -12915,7 +13847,7 @@ PWM4_CountOk:
 	rjmp	PWM4_HF
 
 PWM4_Freq:
-	andi	Reg0,$7F
+	andi	Reg0,0x7F
 	brne	PWM4_SetPWM
 
 	sbrs	F_EnableMF4,EnableMF4
@@ -13756,31 +14688,32 @@ WhiteTable:
 	.db	174,	173,	173,	172,	172,	171,	171,	170,	170,	169,	169,	168,	168,	167,	167,	166
 #endif
 
-#ifdef Table_V20_1_0		; Versie WD2400
-EmitterTable:
-	.db	MoodSpotIII_WD2400,1,0,high(0),low(0),78,35,0	; Type, EmitterRev, TableRev, MaxCurrentTW, MaxTemp, MaxPower, TWsensitivity
-	.db	255,255,0,0				; RGBW Sensitivity, Ch1,2,3,4
-	.db	53,47,60,71				; Risetime (ns) Ch1,2,3,4 @I= 50mA
-	.db	high(50),low(50),high(75),low(75)		; TestMode Level Ch1, Ch2
+#ifndef TableFromFlash
+WD3000_EmitterTable:
+	.db	MoodSpotIII_WD3000,1,0,high(0),low(0),78,35,0	; Type, EmitterRev, TableRev, MaxCurrentTW, MaxTemp, MaxPower, TWsensitivity
+	.db	0,0,0,0				; RGBW Sensitivity, Ch1,2,3,4
+	.db	0,0,0,0				; Risetime (ns) Ch1,2,3,4 @I= 50mA
+	.db	high(250),low(250),high(0),low(0)		; TestMode Level Ch1, Ch2
 	.db	high(0),low(0),high(0),low(0)		; TestMode Level Ch3, Ch4
-	.db	14,11,0,0				; Typical Minimum Forward Voltage Ch1, Ch2, Ch3, Ch4 @100mA
-	.db	17,12,0,0				; Typical Maximum Forward Voltage Ch1, Ch2, Ch3, Ch4 @Imax (590mA)
+	.db	29,0,0,0				; Typical Minimum Forward Voltage Ch1, Ch2, Ch3, Ch4 @100mA
+	.db	34,0,0,0				; Typical Maximum Forward Voltage Ch1, Ch2, Ch3, Ch4 @Imax
 	.db	0,0				; 3000K Point, 4000K Point
 
-	.db	146,198				; Ch1/Red Temp. Corr. = Vf*RTjc*2^4, ((White@120C/Red@120C)-1)/Trisemax*2^14
-	.db	0,36				; Ch2/Green Temp. Corr. = Vf*RTjc*2^4, ((White@120C/Green@120C)-1)/Trisemax*2^14
-	.db	0,27				; Ch3/Blue Temp. Corr. = Vf*RTjc*2^4, -((White@120C/Blue@120C)-1)/Trisemax*2^14 (bit0= negative)
+	.db	0,0				; Ch1/Red Temp. Corr. = Vf*RTjc*2^4, ((White@120C/Red@120C)-1)/Trisemax*2^14
+	.db	0,0				; Ch2/Green Temp. Corr. = Vf*RTjc*2^4, ((White@120C/Green@120C)-1)/Trisemax*2^14
+	.db	0,0				; Ch3/Blue Temp. Corr. = Vf*RTjc*2^4, -((White@120C/Blue@120C)-1)/Trisemax*2^14 (bit0= negative)
 
-	.db	high(789),low(789)			; MaxCurrentRGBW
+	.db	high(950),low(950)			; MaxCurrentRGBW 
 
-	.db	high(1400),low(1400)			; Color Table start (K)
-	.db	high(6500),low(6500)			; Color Table end (K)
+	.db	high(0),low(0)			; Color Table start (K)
+	.db	high(0),low(0)			; Color Table end (K)
 
-	.db	0,0,0,0,0,0,0,0			; 18 of total 64 Bytes Reserved
+	.db	1,1				; Default in M1, Identify on Output1 in RGBW modes
+
+	.db	0,0,0,0,0,0,0,0			; 16 of total 64 Bytes Reserved
 	.db	0,0,0,0,0,0,0,0			;
-	.db	0,0				;
 
-RedTable:																	
+WD3000_TableCh1:																	
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
@@ -13798,7 +14731,7 @@ RedTable:
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 																	
-GreenTable:																	
+WD3000_TableCh2:																	
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
@@ -13816,7 +14749,7 @@ GreenTable:
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 																	
-BlueTable:																	
+WD3000_TableCh3:																	
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
@@ -13834,7 +14767,7 @@ BlueTable:
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 																	
-WhiteTable:																	
+WD3000_TableCh4:																	
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
@@ -13851,22 +14784,62 @@ WhiteTable:
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
 	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
-#endif
+
+WD3000_Extended:
+	.db	0xAB,0xBA				; Extended Table Key
+
+WD3000_MonitorTable:
+	.db	1,21,19,22,23,4,3,13			; MonitorType RefID's
+	.db	12,8,0,0,0,0,0,0			;
+	.db	0,0,0,0,0,0,0,0			;
+	.db	0,0,0,0,0,0,0,0			;
+
+WD3000_ConfigTable:
+	.db	26,0,0,0,0,0,0,0			; ConfigType RefID's
+	.db	0,0,0,0,0,0,0,0			;
+	.db	0,0,0,0,0,0,0,0			;
+	.db	0,0,0,0,0,0,0,0			;
+
+WD3000_ModeTable:						
+	.db	0x02,((1-1)<<4|(1-1)),0x00,((1<<ModeParallel)|(1<<ModeNoTempComp)); M1: ModeType2 (M2), 1Channel/1Output, ParallelMode, No TempComp
+	.db	0,0,0,0				; No other Modes
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
+	.db	0,0,0,0				;
 
 ;* ------------------------------------------------------------------------
 
+; Volgende Tabellen....
+
+
+
+;* ------------------------------------------------------------------------
+#endif
+
+
 .ORG 0x3FFF
-CRC:	.db	$FF,$FF
+CRC:	.db	0xFF,0xFF
 #endif
 
 #ifdef Bootloader
 ;* ------------------------------------------------------------------------
 ;*  BootLoader Start:
-;*  Bootloader Version V4.0
+;*  Bootloader Version V4.1
 ;*
 ;*  IZI-Link Bootloader Revision:
 .equ	BTL_Major=4
-.equ	BTL_Minor=0
+.equ	BTL_Minor=1
 ;*  IZI-Link Protocol Revision:
 .equ	B_Protocol_Major=1
 .equ	B_Protocol_Minor=0
@@ -13928,6 +14901,7 @@ CRC:	.db	$FF,$FF
 ;* V3.1	Write Extern Production data to 0x0600 rather than 0x000, and lock upper 1/4 part
 ;* V3.2	UNIO data low before Standby Pulse
 ;* V4.0	Device Identity from Emitter
+;* V4.1	Table from Flash possible. WD3000 Variant defined
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -14034,7 +15008,7 @@ CRC:	.db	$FF,$FF
 .ORG 0x40A2	jmp	B_No_Int	; TCD0_CCC		Timer/counter 0 on port D Compare C interrupt
 .ORG 0x40A4	jmp	B_No_Int	; TCD0_CCD		Timer/counter 0 on port D Compare D interrupt
 
-.ORG 0x40A6	jmp	B_TimerD1	; TCD1_OVF		Timer/counter 1 on port D Overflow interrupt
+.ORG 0x40A6	jmp	B_No_Int	; TCD1_OVF		Timer/counter 1 on port D Overflow interrupt
 .ORG 0x40A8	jmp	B_No_Int	; TCD1_ERR		Timer/counter 1 on port D Error interrupt
 .ORG 0x40AA	jmp	B_No_Int	; TCD1_CCA		Timer/counter 1 on port D Compare A interrupt
 .ORG 0x40AC	jmp	B_No_Int	; TCD1_CCB		Timer/counter 1 on port D Compare B interrupt
@@ -14077,7 +15051,7 @@ B_BootFromApplication:				; Application jumps to here (0x2100)
 	rcall	B_SetLockbaudTimeout
 	
 ;* ------------------------------------------------------------------------
-;*  Clear SRAM from $.... to SRAM_END
+;*  Clear SRAM from 0x.... to SRAM_END
 ;* ------------------------------------------------------------------------
 
 	ldi	zh,high(LockbaudTimeout+1)	; Start at ..
@@ -14135,7 +15109,7 @@ B_Clear_SRAM_Loop:
 	sts	PORTA_PIN7CTRL,Zero		;
 
 	sts	PORTA_OUT,Zero		; Set pin-settings port A
-	ldi	Reg0,$03			;
+	ldi	Reg0,0x03			;
 	sts	PORTA_DIR,Reg0		;
 
 	sts	PORTB_PIN0CTRL,Zero		; 
@@ -14144,7 +15118,7 @@ B_Clear_SRAM_Loop:
 	sts	PORTB_PIN3CTRL,Zero		;
 
 	sts	PORTB_OUT,Zero		; Set pin-settings port B
-	ldi	Reg0,$0C			;
+	ldi	Reg0,0x0C			;
 	sts	PORTB_DIR,Reg0		;
 
 	sts	PORTC_PIN0CTRL,Zero		;
@@ -14156,9 +15130,9 @@ B_Clear_SRAM_Loop:
 	sts	PORTC_PIN6CTRL,Zero		;
 	sts	PORTC_PIN7CTRL,Zero		;
 
-	ldi 	Reg0,$11			; Set pin-settings port C
+	ldi 	Reg0,0x11			; Set pin-settings port C
 	sts	PORTC_OUT,Reg0		;
-	ldi	Reg0,$FF			;
+	ldi	Reg0,0xFF			;
 	sts	PORTC_DIR,Reg0		;
 
 	sts	PORTD_PIN0CTRL,Zero		;
@@ -14170,9 +15144,9 @@ B_Clear_SRAM_Loop:
 	sts	PORTD_PIN6CTRL,Zero		;
 	sts	PORTD_PIN7CTRL,Zero		;
 
-	ldi	Reg0,$19			; Set pin-settings port D
+	ldi	Reg0,0x19			; Set pin-settings port D
 	sts	PORTD_OUT,Reg0		;
-	ldi	Reg0,$FB			;
+	ldi	Reg0,0xFB			;
 	sts	PORTD_DIR,Reg0		;
 
 	sts	PORTE_PIN0CTRL,Zero		;
@@ -14181,7 +15155,7 @@ B_Clear_SRAM_Loop:
 	sts	PORTE_PIN3CTRL,Zero		;
 
 	sts	PORTE_OUT,Zero		; Set pin-settings port E
-	ldi	Reg0,$0C			;
+	ldi	Reg0,0x0C			;
 	sts	PORTE_DIR,Reg0		;
 
 	sts	PORTR_PIN0CTRL,Zero		;
@@ -14201,9 +15175,6 @@ B_Clear_SRAM_Loop:
 	ldi	Reg0,TWI_MASTER_ENABLE_bm	; Enable TWI Master mode
 	sts	TWIE_MASTER_CTRLA,Reg0		;
 
-	ldi	Reg0,Slave_TCA9555		; Write to IO Expander
-	sts	TWISlave,Reg0		;
-	
 	ldi	Reg0,4			; All Writes are 4 bytes (Slave Address, Command, Data0, Data1)
 	sts	TWIWrite,Reg0		;
 
@@ -14245,6 +15216,22 @@ B_Clear_SRAM_Loop:
 	sbiw	xh:xl,2
 	rcall	B_TWI_EXE
 
+	ldi	Reg0,2			; Write 2 bytes (incl. Slave Address)
+	sts	TWIWrite,Reg0		;
+
+	ldi	Reg0,1			; Read 1 bytes
+	sts	TWIRead,Reg0		;
+
+	ldi	xh,high(TWI_WriteBuffer)	; Set Command Byte
+	ldi	xl,low(TWI_WriteBuffer)		;
+	ldi	Reg0,IOExp_In0		;
+	st	x,Reg0			;
+
+	ldi	yh,high(IOExp_InReg0)		; Set Read Pointer
+	ldi	yl,low(IOExp_InReg0)		;
+
+	rcall	B_TWI_EXE
+
 ;* ------------------------------------------------------------------------
 ;*  Start SIG60
 ;* ------------------------------------------------------------------------
@@ -14271,7 +15258,7 @@ B_Clear_SRAM_Loop:
 
 	ldi	Reg0,low(1547)		; Set baudrate at 19.200bps
 	ldi	Reg1,high(1547)		;
-	ori	Reg1,$C0			; Bscale=-4
+	ori	Reg1,0xC0			; Bscale=-4
 	sts	USARTD0_BAUDCTRLA,Reg0		;
 	sts	USARTD0_BAUDCTRLB,Reg1		;
 
@@ -14320,37 +15307,6 @@ B_Init_TimerC1:
 	ldi	Reg0,TC1_OVFIF_bm		; Clear OVFIF Flag
 	sts	TCC1_INTFLAGS,Reg0		;
 
-B_Init_TimerD1:
-	sts	TCD1_CTRLA,Zero		;
-	sts	TCD1_CTRLB,Zero		;
-	sts	TCD1_CTRLC,Zero		;
-	sts	TCD1_CTRLD,Zero		;
-	sts	TCD1_CTRLE,Zero		;
-
-	ldi	Reg0,(1<<4)|TC0_CMD_gm|TC0_LUPD_bm|TC0_DIR_bm
-	sts	TCD1_CTRLFCLR,Reg0
-
-	ldi	Reg0,low(9374)		; 9374= Counter value for 20ms
-	sts	TCD1_PER,Reg0		; Write LowByte to PERL Register
-	ldi	Reg0,high(9374)		;
-	sts	TCD1_PER+1,Reg0		; Write HighByte to PERH Register
-
-	sts	TCD1_CNT,Zero		; Reset TimerD1 Counter  
-	sts	TCD1_CNT+1,Zero		; 
-
-	sts	TCD1_CCA,Zero
-	sts	TCD1_CCB,Zero
-
-	ldi	Reg0,TC_CLKSEL_DIV64_gc		; Load Timer/Counter Control RegisterA with CK/64 clock input
-	sts	TCD1_CTRLA,Reg0		;
-
-	ldi	Reg0,TC1_OVFINTLVL0_bm		; Enable TCD1 LowLevel Overflow Interrupt
-	sts	TCD1_INTCTRLA,Reg0		;
-	sts	TCD1_INTCTRLB,Zero		;
-
-	ldi	Reg0,TC1_OVFIF_bm		; Clear OVFIF Flag
-	sts	TCD1_INTFLAGS,Reg0		;
-
 B_Init_TimerE0:
 	sts	TCE0_CTRLA,Zero		;
 	sts	TCE0_CTRLB,Zero		;
@@ -14388,6 +15344,20 @@ B_Init_TimerE0:
 ;*  Set DeviceType & ID:
 ;* ------------------------------------------------------------------------
 
+#ifdef TableFromFlash
+	ldi	zh,high(2*EmitterTable)
+	ldi	zl,low(2*EmitterTable)
+
+	call	B_ReadTableFromFlash
+
+	lds	Reg0,EmitterType
+	tst	Reg0
+	brne	B_SetDeviceType
+
+	ldi	Reg0,MoodspotIIIwf
+
+#else
+
 	lds	Reg0,PMIC_CTRL		; Enable only MidLevel Interrupts
 	andi	Reg0,~(PMIC_LOLVLEN_bm|PMIC_HILVLEN_bm);
 	ori	Reg0,PMIC_MEDLVLEN_bm		;
@@ -14411,22 +15381,46 @@ B_Init_TimerE0:
 	ldi	Reg1,DeviceTypeError
 	sts	DeviceType,Reg1	
 
-	rcall	B_CheckEmitterCRC
-	cpse	Reg0,Zero
+	rcall	B_CheckEmitterCRC		; If CRC= Ok, Emmitter is present
+	tst	Reg0			;
+	breq	B_EmitterTableOk		;
+
+	lds	Reg0,IOExp_InReg0		; Get HWVariant
+	andi	Reg0,0x0F			;
+	breq	B_End_DeviceType		; If zero, no Alternative from Flash is defined
+
+	cpi	Reg0,1			; Variant WD3000
+	breq	B_TableWD3000
+
+;	cpi	Reg0,1			; Variant xxx
+;	breq	Table_xxx
+
 	rjmp	B_End_DeviceType
 
-	ldi	Reg1,MoodspotIIIwf
-	lds	Reg0,EmitterType
-	tst	Reg0
-	breq	B_SetDeviceType
+B_TableWD3000:
+	ldi	zh,high(2*WD3000_EmitterTable)
+	ldi	zl,low(2*WD3000_EmitterTable)
+	call	B_ReadTableFromFlash
+;	rjmp	B_EmitterTableOk
 
-	cpi	Reg0,MoodspotIII
-	brcs	B_End_DeviceType
+;Table_xxx:
 
-	mov	Reg1,Reg0
+
+
+
+
+
+
+B_EmitterTableOk:
+	lds	Reg0,EmitterType		;
+	tst	Reg0			;
+	brne	B_SetDeviceType		;
+
+	ldi	Reg0,MoodspotIIIwf		; EmmiterType 0= MoodspotIIIwf (0x1A)
+#endif
 
 B_SetDeviceType:
-	sts	DeviceType,Reg1	
+	sts	DeviceType,Reg0	
 B_End_DeviceType:
 
 	ldi	Reg0,NVM_EEMAPEN_bm		; Map EEPROM in data memory
@@ -14442,7 +15436,7 @@ B_End_DeviceType:
 	ld	Reg0,z+
 	sts	DeviceID2,Reg0
 	ld	Reg0,z
-	ori	Reg0,$80
+	ori	Reg0,0x80
 	sts	DeviceID3,Reg0
 
 ;* ------------------------------------------------------------------------
@@ -14471,22 +15465,22 @@ B_MainLoop:
 ;*  RS485 Transceiver Read/Write Signal Handler:
 ;* ------------------------------------------------------------------------
 
+	lds	Reg0,IOExp_OutReg1
+
 	sbrc	F_InputPLC,InputPLC
 	rjmp	B_EndRWHandler
 	
 	sbrc	F_IZIReply,IZIReply
 	rjmp	B_EndRWHandler
 
-	lds	Reg0,IOExp_OutReg1
 	sbrs	Reg0,Pin_DMX_DE
 	rjmp	B_EndRWHandler
 
 	lds	Reg1,USARTD0_STATUS		; Check USARTD0 TXCIF
 	sbrs	Reg1,USART_TXCIF_bp		;
 	rjmp	B_EndRWHandler		;
-
-	lds	Reg0,IOExp_OutReg1		; Set RS485 Transceiver for reading
-	andi	Reg0,~(1<<Pin_DMX_DE)		;
+	
+	andi	Reg0,~(1<<Pin_DMX_DE)		; Set RS485 Transceiver for reading
 	sts	IOExp_OutReg1,Reg0		;
 B_EndRWHandler:
 
@@ -14494,8 +15488,7 @@ B_EndRWHandler:
 ;*  Update IO-Expander:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg1,IOExp_OutReg1
-	lds	Reg0,IOExp_OutReg1_
+	lds	Reg1,IOExp_OutReg1_
 	cpse	Reg0,Reg1
 	rcall	B_IOExpander_Write
 
@@ -14525,7 +15518,7 @@ B_Check_TypeID:
 	cpi	Reg0,Broadcast		; Check if command is Broadcast
 	breq	B_GetBroadcastCommand		;
 
-	ori	Reg2,$80			; Check if command is Spot Groupcast
+	ori	Reg2,0x80			; Check if command is Spot Groupcast
 	cp	Reg2,Reg0			;
 	brne	B_CommandNotValid_		;
 
@@ -14629,10 +15622,10 @@ B_EndTrafficLED:
 	sts	IOExp_OutReg1,Reg0
 
 ;* ------------------------------------------------------------------------
-;*  $00 NULL Command:
+;*  0x00 NULL Command:
 ;* ------------------------------------------------------------------------
 B_Cmd00:
-	cpi	Reg1,Command_NULL		; $00 = NULL Command
+	cpi	Reg1,Command_NULL		; 0x00 = NULL Command
 	brne	B_Cmd00End
 
 	st	y,Zero			; 0 Argument bytes
@@ -14648,7 +15641,7 @@ B_Cmd00:
 B_Cmd00End:
 
 ;* ------------------------------------------------------------------------
-;*  $01 VersionStateRequest Command:
+;*  0x01 VersionStateRequest Command:
 ;* ------------------------------------------------------------------------
 B_Cmd01:
 	cpi	Reg1,Command_VersionStateRequest	; Version & State Request
@@ -14662,8 +15655,8 @@ B_Cmd01:
 	ldi	Reg0,BTL_Minor
 	st	y+,Reg0
 
-	ldi	zl,low($0101*2)		; Application Version address
-	ldi	zh,high($0101*2)		;
+	ldi	zl,low(0x0101*2)		; Application Version address
+	ldi	zh,high(0x0101*2)		;
 
 	lpm	Reg0,z+
 	st	y+,Reg0
@@ -14675,7 +15668,7 @@ B_Cmd01:
 	lds	Reg0,TableRevision		;
 	st	y+,Reg0			;
 
-	ldi	Reg0,StateBootloader		; $02 = State= Bootloader
+	ldi	Reg0,StateBootloader		; 0x02 = State= Bootloader
 	st	y+,Reg0			;
 
 	ldi	Reg0,B_Protocol_Major
@@ -14687,7 +15680,7 @@ B_Cmd01:
 B_Cmd01End:
 
 ;* ------------------------------------------------------------------------
-;*  $02 JumpToBootloader Command:
+;*  0x02 JumpToBootloader Command:
 ;* ------------------------------------------------------------------------
 B_Cmd02:
 	cpi	Reg1,Command_JumpToBootloader	; Jump to Bootloader
@@ -14709,18 +15702,18 @@ B_Do_FWUpdate1:
 B_Cmd02End:
 
 ;* ------------------------------------------------------------------------
-;*  $03 JumpToApplication Command:
+;*  0x03 JumpToApplication Command:
 ;* ------------------------------------------------------------------------
 B_Cmd03:
-	cpi	Reg1,Command_JumpToApplication	; $03 = Jump to Application
+	cpi	Reg1,Command_JumpToApplication	; 0x03 = Jump to Application
 	breq	B_Cmd03_
 	rjmp	B_Cmd03End
 
 B_Cmd03_:
 	rcall	B_CheckAppCRC
 
-	ldi	zh,high(2*$0100)		; Start of Application Code
-	ldi	zl,low(2*$0100)		;
+	ldi	zh,high(2*0x0100)		; Start of Application Code
+	ldi	zl,low(2*0x0100)		;
 	lpm	Reg0,z			; Firmware for this Device?
 	cpi	Reg0,Device_Type		;
 	breq	B_DeviceType_Ok		;
@@ -14748,9 +15741,6 @@ B_JumpToAppl:
 	sts	TCC1_INTCTRLA,Zero		;
 	sts	TCC1_INTCTRLB,Zero		;
 
-	sts	TCD1_INTCTRLA,Zero		;
-	sts	TCD1_INTCTRLB,Zero		;
-
 	sts	TCE0_INTCTRLA,Zero		;
 	sts	TCE0_INTCTRLB,Zero		;
 
@@ -14767,10 +15757,10 @@ B_JumpToAppl:
 B_Cmd03End:
 
 ;* ------------------------------------------------------------------------
-;*  $04 CheckAppCRC Command:
+;*  0x04 CheckAppCRC Command:
 ;* ------------------------------------------------------------------------
 B_Cmd04:
-	cpi	Reg1,Command_CheckApplicationCRC	; $04 = Check Application CRC
+	cpi	Reg1,Command_CheckApplicationCRC	; 0x04 = Check Application CRC
 	brne	B_Cmd04End
 
 	rcall	B_CheckAppCRC
@@ -14780,7 +15770,7 @@ B_Cmd04:
 B_Cmd04End:
 
 ;* ------------------------------------------------------------------------
-;*  $07 LockBaudrate Command:
+;*  0x07 LockBaudrate Command:
 ;* ------------------------------------------------------------------------
 B_Cmd07:
 	cpi	Reg1,Command_LockBaudrate	; LockBaudrate Command
@@ -14792,7 +15782,7 @@ B_Cmd07:
 B_Cmd07End:
 
 ;* ------------------------------------------------------------------------
-;*  $08 Discover Command:
+;*  0x08 Discover Command:
 ;* ------------------------------------------------------------------------
 B_Cmd08:
 	cpi	Reg1,Command_Discover		; Discover Command
@@ -14846,7 +15836,7 @@ B_Disc_NoReply:
 B_Cmd08End:
 
 ;* ------------------------------------------------------------------------
-;*  $09 Withdraw Command:
+;*  0x09 Withdraw Command:
 ;* ------------------------------------------------------------------------
 B_Cmd09:
 	cpi	Reg1,Command_Withdraw		; Withdraw Command
@@ -14859,10 +15849,10 @@ B_Cmd09:
 B_Cmd09End:
 
 ;* ------------------------------------------------------------------------
-;*  $80 WriteFlashPage Command:
+;*  0x80 WriteFlashPage Command:
 ;* ------------------------------------------------------------------------
 B_Cmd80:
-	cpi	Reg1,Command_WriteFlashPage	; $80 = WriteFlashPage Command
+	cpi	Reg1,Command_WriteFlashPage	; 0x80 = WriteFlashPage Command
 	brne	B_Cmd80End
 
 	lds	zh,RXBuffer+8		; Flash Address in zh:zl
@@ -14875,10 +15865,10 @@ B_Cmd80:
 B_Cmd80End:
 
 ;* ------------------------------------------------------------------------
-;*  $81 WriteFlashPageSecure Command:
+;*  0x81 WriteFlashPageSecure Command:
 ;* ------------------------------------------------------------------------
 B_Cmd81:
-	cpi	Reg1,Command_WriteFlashPageSecure	; $81 = WriteFlashPageSecure Command
+	cpi	Reg1,Command_WriteFlashPageSecure	; 0x81 = WriteFlashPageSecure Command
 	brne	B_Cmd81End
 
 	ldi	yl,low(RXBuffer)
@@ -14919,7 +15909,7 @@ B_Cmd81End:
 	rjmp	B_Cmd8081End
 
 ;* ------------------------------------------------------------------------
-;*  $80/$81 WriteFlashPage:
+;*  0x80/0x81 WriteFlashPage:
 ;* ------------------------------------------------------------------------
 B_Do_Cmd8081:
 	cli
@@ -14987,7 +15977,7 @@ B_CodeError:
 B_Cmd8081End:
 
 ;* ------------------------------------------------------------------------
-;*  $82 WriteProductionData Command:
+;*  0x82 WriteProductionData Command:
 ;* ------------------------------------------------------------------------
 B_Cmd82:
 	cpi	Reg1,Command_WriteProductionData	; WriteProductionData Command
@@ -15132,9 +16122,6 @@ B_END_DataTest:
 	sbiw	Reg1:Reg0,1
 	sts	LockbaudTimeoutH,Reg1
 	sts	LockbaudTimeoutL,Reg0
-
-	cp	Reg0,Zero
-	cpc	Reg1,Zero
 	brne	B_END_LockbaudTimeout
 
 	sts	LockbaudTimeout,Zero
@@ -15242,7 +16229,7 @@ B_Check_WDRCount:
 	add	Reg2,Reg0
 	add	Reg2,Reg1
 
-	cpi	Reg2,$FF
+	cpi	Reg2,0xFF
 	breq	B_IncremenTrueWDRCount
 
 B_ReseTrueWDRCount:
@@ -15274,14 +16261,14 @@ B_Reset_:
 	rjmp	B_Reset
 
 B_CRC_Check_Ok:
-	ldi	zh,high(2*$0100)		; Start of Application Code
-	ldi	zl,low(2*$0100)		;
-	lpm	Reg0,z			; Firmware for IZI-DriveCC1S4?
+	ldi	zh,high(2*0x0100)		; Start of Application Code
+	ldi	zl,low(2*0x0100)		;
+	lpm	Reg0,z			; Firmware for MoodSpotIII?
 	cpi	Reg0,Device_Type		;
 	brne	B_Reset_			;
 
 B_JumpToApp:
-	jmp	$0000			; Jump to Application Reset Vector
+	jmp	0x0000			; Jump to Application Reset Vector
 
 ;* ------------------------------------------------------------------------
 ;*  Function  :WriteEEPROMByte
@@ -15295,13 +16282,13 @@ B_WriteEEPROMByte:
 	st	z+,Reg0			; Store Byte
 
 	mov	Reg0,zl			; Page Full?
-	andi	Reg0,$1F			;
+	andi	Reg0,0x1F			;
 	cpse	Reg0,Zero			;
 	ret				;
 
-	sbiw	zh:zl,$20			; Move Pointer to Page Start
+	sbiw	zh:zl,0x20			; Move Pointer to Page Start
 	rcall	B_EEPROM_WritePage		; 
-	adiw	zh:zl,$20			; Restore Pointer
+	adiw	zh:zl,0x20			; Restore Pointer
 
 	ret
 
@@ -15316,7 +16303,7 @@ B_WriteEEPROMByte:
 B_WriteEEPROMLastByte:
 	st	z,Reg0			; Store Byte
 
-	andi	zl,$E0			; Write Page
+	andi	zl,0xE0			; Write Page
 	rcall	B_EEPROM_WritePage		;
 
 	ret
@@ -15377,11 +16364,22 @@ B_CheckEmitterCRC:
 	ldi	yh,high(EmitterType)
 	ldi	yl,low(EmitterType)
 
-	ldi	Reg1,high(64+(4*256))	; Get total Table Size
-	ldi	Reg0,low(64+(4*256))	;
+	ldi	Reg1,high(64+(4*256))		; Get total Table Size
+	ldi	Reg0,low(64+(4*256))		;
 
-	mov	Reg4,FF		; Init Checksum
-	mov	Reg3,FF		;
+	lds	Reg2,Key
+	cpi	Reg2,0xAB
+	brne	B_CheckEmitterCRC_
+	lds	Reg2,Key+1
+	cpi	Reg2,0xBA
+	brne	B_CheckEmitterCRC_
+
+	ldi	Reg1,high(64+(4*256)+2+32+32+64)	; Get total ExtendedTable
+	ldi	Reg0,low(64+(4*256)+2+32+32+64)	;
+
+B_CheckEmitterCRC_:
+	mov	Reg4,FF			; Init Checksum
+	mov	Reg3,FF			;
 
 B_CheckEmitterCRCLoop:
 	ld	Reg2,y+
@@ -15390,8 +16388,8 @@ B_CheckEmitterCRCLoop:
 	sbiw	Reg1:Reg0,1
 	brne	B_CheckEmitterCRCLoop
 
-	ld	Reg2,y+		; Get CRC
-	ld	Reg1,y		;
+	ld	Reg2,y+			; Get CRC
+	ld	Reg1,y			;
 
 	cp	Reg1,Reg3
 	cpc	Reg2,Reg4
@@ -15471,7 +16469,30 @@ B_UNIO_SendByteLoop:
 	ret
 
 ;* ------------------------------------------------------------------------
-;*  Function  :B_ReadEmitter
+;*  Function  :ReadTableFromFlash
+;*  Purpose   :-
+;*  Arguments :zh:zl Address in Flash
+;*  Uses      :-
+;*  Returns   :-
+;* ------------------------------------------------------------------------
+
+B_ReadTableFromFlash:
+	ldi	yh,high(EmitterType)
+	ldi	yl,low(EmitterType)
+
+	ldi	Reg1,high(64+(4*256)+2+32+32+64+2)		; 64 Settings, 4x256 ColorTable, 2CRC, 32 Monitor, 32 Config, 4*16 Modes, 2 ExtCRC
+	ldi	Reg0,low(64+(4*256)+2+32+32+64+2)
+
+B_CopyEmitter:
+	lpm	Reg2,z+
+	st	y+,Reg2
+	sbiw	Reg1:Reg0,1
+	brne	B_CopyEmitter
+
+	ret
+
+;* ------------------------------------------------------------------------
+;*  Function  :ReadEmitter
 ;*  Purpose   :-
 ;*  Arguments :-
 ;*  Uses      :-
@@ -15531,8 +16552,8 @@ B_UNIO_ReadDataLoop1:
 	dec	Reg0
 	brne	B_UNIO_ReadDataLoop1
 
-	ldi	Reg1,high(64+(4*256)+2)		; Set Read nr. of Bytes
-	ldi	Reg0,low(64+(4*256)+2)		;
+	ldi	Reg1,high(16+64+(4*256)+2+32+32+64+2); Set Read nr. of Bytes
+	ldi	Reg0,low(16+64+(4*256)+2+32+32+64+2);
 B_UNIO_ReadDataLoop2:
 	rcall	B_UNIO_ReadByte
 	st	z+,Reg3			; Store new data
@@ -15568,7 +16589,7 @@ B_UNIO_ReadByteLoop:
 	rcall	B_UNIOread			; Read bit
 	rol	Reg3
 	lds	Reg1,UNIObitRead
-	cpi	Reg1,$0F
+	cpi	Reg1,0x0F
 	in	Reg1,CPU_SREG
 	bst	Reg1,CPU_Z_bp
 	bld	Reg3,0
@@ -15590,12 +16611,12 @@ B_UNIO_ReadByteLoop:
 
 B_UNIOwrite1:
 	push	Reg0
-	ldi	Reg0,$0F			; Send 1
+	ldi	Reg0,0x0F			; Send 1
 	rjmp	B_UNIOwrite_
 
 B_UNIOwrite0:
 	push	Reg0
-	ldi	Reg0,$F0			; Send 0
+	ldi	Reg0,0xF0			; Send 0
 
 B_UNIOwrite_:
 	cbr	F_SecByte,(1<<SecByte)		;
@@ -15721,7 +16742,7 @@ B_EraseFlash:
 	breq	B_End_EraseFlash		;
 
 	cli				; Disable Interrupts
-	andi	zl,$80			; Pointer to page start	
+	andi	zl,0x80			; Pointer to page start	
 
 B_EraseFlashloop:
 	ldi	Reg2,NVM_CMD_ERASE_APP_PAGE_gc	; Application Page erase (0x22)
@@ -15753,8 +16774,8 @@ B_CheckAppCRC:
 	ldi	Reg1,Ok
 	ret
 #else
-	ldi	zl,low($0102*2)
-	ldi	zh,high($0102*2)
+	ldi	zl,low(0x0102*2)
+	ldi	zh,high(0x0102*2)
 
 	lpm	yh,z+			; CRC address location
 	lpm	yl,z			;
@@ -15779,7 +16800,6 @@ B_CRCloop:
 
 	lpm	Reg3,z+			; Get CRC highbyte
 	cp	Reg3,Reg2
-
 	lpm	Reg3,z			; Get CRC lowbyte
 	cpc	Reg3,Reg0
 	brne	B_CRC_NotOk
@@ -15800,11 +16820,8 @@ B_CRC_NotOk:
 
 B_IOExpander_Write:
 	push	Reg0
-	push	xh
-	push	xl	
-
-	ldi	Reg0,Slave_TCA9555		; Write to IO Expander
-	sts	TWISlave,Reg0		;
+;	push	xh
+;	push	xl	
 
 	ldi	xh,high(TWI_WriteBuffer)	; Set Command Byte
 	ldi	xl,low(TWI_WriteBuffer)		;
@@ -15823,15 +16840,15 @@ B_IOExpander_Write:
 	rcall	B_TWI_EXE
 
 B_End_IOExpander_Write:
-	pop	xl
-	pop	xh
+;	pop	xl
+;	pop	xh
 	pop	Reg0
 	ret
 
 ;* ------------------------------------------------------------------------
 ;*  Function  :TWI_Exe
 ;*  Purpose   :-
-;*  Arguments :TWISlave,TWIWrite,TWIRead, xh:xl= Writebuffer yh:yl= Readbuffer
+;*  Arguments :TWIWrite,TWIRead, xh:xl= Writebuffer yh:yl= Readbuffer
 ;*  Uses      :-
 ;*  Returns   :Readbuffer
 ;* ------------------------------------------------------------------------
@@ -15850,7 +16867,7 @@ B_TWI_Wait_READY:				; Wait for STATUS= IDLE
 	sbrs	Reg0,TWI_MASTER_BUSSTATE0_bp	;
 	rjmp	B_TWI_Wait_READY		;
 
-	lds	Reg0,TWISlave		; Load Slave Address into Data Register
+	ldi	Reg0,Slave_TCA9555		; Load Slave Address into Data Register
 	sts	TWIE_MASTER_ADDR,Reg0		; Send START condition and Slave Address
 
 B_TWI_Wait_START:
@@ -15899,7 +16916,7 @@ B_TWI_Wait_WrData:
 	rjmp	B_TWI_STOP
 
 B_TWI_RX:
-	lds	Reg0,TWISlave		; Load Slave Address into Data Register
+	ldi	Reg0,Slave_TCA9555		; Load Slave Address into Data Register
 	inc	Reg0			; Set Read bit
 	sts	TWIE_MASTER_ADDR,Reg0		; Send Repeated START condition and Slave Address
 
@@ -15950,8 +16967,7 @@ B_END_TWI:
 ;* ------------------------------------------------------------------------
 
 B_USART_RX:
-	push	Reg0
-	in	Reg0,CPU_SREG
+	in	TmpSREG,CPU_SREG
 	push	Reg0
 	push	Reg1
 	push	Reg2
@@ -16071,7 +17087,7 @@ B_Receive_2ndByte:
 	cbr	F_SecByte,(1<<SecByte)		; Clear Flag: SecByte
 
 B_ASCII2Bin:
-	subi	Reg1,$30			; $30= '0'
+	subi	Reg1,0x30			; 0x30= '0'
 	brcs	B_USART_Error
 
 	cpi	Reg1,10
@@ -16088,7 +17104,7 @@ B_MSB_Ok:
 
 	swap	Reg1
 
-	subi	Reg0,$30			; $30= '0'
+	subi	Reg0,0x30			; 0x30= '0'
 	brcs	B_USART_Error
 
 	cpi	Reg0,10
@@ -16158,8 +17174,7 @@ B_USART_End:
 	pop	Reg2
 	pop	Reg1
 	pop	Reg0
-	out	CPU_SREG,Reg0
-	pop	Reg0
+	out	CPU_SREG,TmpSREG
 
 	reti
 
@@ -16250,8 +17265,7 @@ B_WaitIZIReplyD0:
 ;* ------------------------------------------------------------------------
 
 B_USART_TX:
-	push	Reg0
-	in	Reg0,CPU_SREG
+	in	TmpSREG,CPU_SREG
 	push	Reg0
 	push	Reg1
 	push	Reg2
@@ -16298,7 +17312,7 @@ B_Send_1stByte:
 
 B_Bin2ASCII:
 	mov	Reg1,Reg0
-	andi	Reg1,$F0
+	andi	Reg1,0xF0
 	sub	Reg0,Reg1
 
 	swap	Reg1
@@ -16369,8 +17383,7 @@ B_End_IZILink_TX:
 	pop	Reg2
 	pop	Reg1
 	pop	Reg0
-	out	CPU_SREG,Reg0
-	pop	Reg0
+	out	CPU_SREG,TmpSREG
 
 	reti
 
@@ -16383,8 +17396,7 @@ B_End_IZILink_TX:
 ;* ------------------------------------------------------------------------
 
 B_TimerC1:
-	push	Reg0
-	in	Reg0,CPU_SREG
+	in	TmpSREG,CPU_SREG
 	push	Reg0
 
 ;* ------------------------------------------------------------------------
@@ -16466,29 +17478,25 @@ B_TXenable_:
 	sts	USARTD0_CTRLA,Reg0		;
 B_End_SendDiscoverReply:
 
-B_END_TimerC1:
-	pop	Reg0
-	out	CPU_SREG,Reg0
-	pop	Reg0
-
-	reti
-
 ;* ------------------------------------------------------------------------
-;*  Function  :TimerD1 - LowLevel
-;*  Purpose   :Discover Reply Delay. Called every 20ms
-;*  Arguments :-
-;*  Uses      :-
-;*  Returns   :-
+;*  Do rest of timer every 20ms:
 ;* ------------------------------------------------------------------------
 
-B_TimerD1:	
-	push	Reg0
-	in	Reg0,CPU_SREG
+	lds	Reg0,TimerIRQCount
+	inc	Reg0
+	sts	TimerIRQCount,Reg0
 
+	cpi	Reg0,20
+	breq	B_TimerC1_20ms
+	rjmp	B_END_TimerC1
+
+B_TimerC1_20ms:
+	sts	TimerIRQCount,Zero
 	sbr	F_TimerIRQ,(1<<TimerIRQ)
 
-	out	CPU_SREG,Reg0
+B_END_TimerC1:
 	pop	Reg0
+	out	CPU_SREG,TmpSREG
 
 	reti
 
@@ -16501,8 +17509,7 @@ B_TimerD1:
 ;* ------------------------------------------------------------------------
 
 B_TimerE0:
-	push	Reg0
-	in	Reg0,CPU_SREG
+	in	TmpSREG,CPU_SREG
 	push	Reg0
 	push	Reg1
 
@@ -16544,7 +17551,7 @@ B_TimerE0_UNIOread_:
 		
 	lds	Reg1,PortIN_EE_IO
 	sbrc	Reg1,Pin_EE_IO
-	ori	Reg0,$0F
+	ori	Reg0,0x0F
 	sts	UNIObitRead,Reg0
 	
 	rjmp	B_END_TimerE0
@@ -16560,27 +17567,22 @@ B_TimerE0_UNIOwrite:
 	sts	UNIObitWrite,Zero
 
 	sbr	F_SecByte,(1<<SecByte)
+	ldi	Reg1,(1<<Pin_EE_IO)		; Set EE Pin
 
-	cpi	Reg0,$F0
+	cpi	Reg0,0xF0
 	breq	B_TimerE0_UNIObitHigh
 
 B_TimerE0_UNIObitLow:
-	ldi	Reg0,(1<<Pin_EE_IO)		; Set EE Pin Low
-	sts	PortDIRSET_EE_IO,Reg0		;
-
+	sts	PortDIRSET_EE_IO,Reg1		; Set EE Pin Low
 	rjmp	B_END_TimerE0
 
 B_TimerE0_UNIObitHigh:
-	ldi	Reg0,(1<<Pin_EE_IO)		; Set EE Pin High
-	sts	PortDIRCLR_EE_IO,Reg0		;
+	sts	PortDIRCLR_EE_IO,Reg1		; Set EE Pin High
 
 B_END_TimerE0:
 	pop	Reg1
 	pop	Reg0
-	out	CPU_SREG,Reg0
-	pop	Reg0
-
-	reti
+	out	CPU_SREG,TmpSREG
 
 ;* ------------------------------------------------------------------------
 ;*  Do nothing interrupt:
