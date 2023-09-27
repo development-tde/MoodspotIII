@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.2 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.2_V4.2.asm
+;*  Version   :	Application V3.3 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.3_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=2
+.equ	FW_Minor=3
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -75,6 +75,7 @@
 ;*	Set index to 255 for NoDAC in HF/MF/LF Table
 ;*	PWM Filtering & Refresh @100Hz
 ;*	Cap switching faster again
+;* V3.3	Switch/BlinkTimer timing in TimerE0 restored, because of 100Hz
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -850,6 +851,7 @@ SecondCount:.BYTE 1
 MinuteCount:.BYTE 1
 QuarterCount:.BYTE 1
 Count50Hz:	.BYTE 1
+Count20ms:	.BYTE 1
 
 DataFailMin:.BYTE 1
 DataFailMax:.BYTE 1
@@ -12591,7 +12593,7 @@ TXenable_:
 End_SendDiscoverReply:
 
 ;* ------------------------------------------------------------------------
-;*  Do rest of timer every 10ms:
+;*  Do TimerIRQ every 10ms:
 ;* ------------------------------------------------------------------------
 
 	lds	Reg0,TimerIRQCount
@@ -12605,6 +12607,17 @@ End_SendDiscoverReply:
 TimerE0_10ms:
 	sts	TimerIRQCount,Zero
 	sbr	F_TimerIRQ,(1<<TimerIRQ)
+
+;* ------------------------------------------------------------------------
+;*  Do rest of timer every 20ms:
+;* ------------------------------------------------------------------------
+
+	lds	Reg0,Count20ms
+	inc	Reg0
+	sts	Count20ms,Reg0
+
+	sbrs	Reg0,0
+	rjmp	End_TimerE0
 
 ;* ------------------------------------------------------------------------
 ;*  LED BlinkTimer:
@@ -13536,12 +13549,11 @@ CalculateAvg16:
 ;* ------------------------------------------------------------------------
 
 TimerD0_OVF:
+	sbrc	F_PWMLock,PWMLock
+	reti
+
 	in	TmpSREG,CPU_SREG
 	push	Reg0
-
-	sbrc	F_PWMLock,PWMLock
-	rjmp	End_TimerD0_OVF
-
 	push	Reg1
 
 ;* ------------------------------------------------------------------------
@@ -13686,8 +13698,6 @@ End_SetPWM1_:				;
 	sts	TCD0_CTRLB,Reg0		;
 
 	pop	Reg1
-
-End_TimerD0_OVF:
 	pop	Reg0
 	out	CPU_SREG,TmpSREG
 
