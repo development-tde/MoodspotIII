@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.4 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.4_V4.2.asm
+;*  Version   :	Application V3.5 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.5_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=4
+.equ	FW_Minor=5
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -87,6 +87,8 @@
 ;*	TimerInit for ParallelMode bug solved
 ;*	PWM2off pin bug solved
 ;*	NoData Timeout to 3sec for IZI-LED Data
+;* V3.5	DacMinimumHF increased to 32
+;*	Xover/Identify DAC set bug solved
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -277,7 +279,7 @@
 .equ	MaxCurrentLF=217		;
 
 ;*  Minimum DAC values to prevent discontinuous switching:
-.equ	DacMinimumHF=17		; DACminimum=17 for High Switching Frequency
+.equ	DacMinimumHF=32		; DACminimum=17 for High Switching Frequency
 .equ	DacMinimumMF=60		; DACminimum=33 for Mid Switching Frequency
 .equ	DacMinimumLF=100		; DACminimum=84 for Low Switching Frequency
 
@@ -1636,7 +1638,7 @@ Reset:
 SetProcessor_A4U:
 
 	sbrc	F_XmegaA4,XmegaA4	
-	sbr	F_NoDAC,(1<<NoDAC)		; temp!!!! test!!!
+	sbr	F_NoDAC,(1<<NoDAC)		; temp!!!! test!!
 
 ;* ------------------------------------------------------------------------
 ;*  Check FUSEBYTE5 to check for correct .elf:
@@ -8096,8 +8098,8 @@ Channel1SetDAC:
 	lds	Reg1,Master_DimL		;
 
 	lds	Reg0,ModeFlagsL
-	sbrs	Reg0,ModeChangeOver
 	sbrs	F_IdentifyActive,IdentifyActive
+	sbrs	Reg0,ModeChangeOver
 	rjmp	Ch1_SetDAC
 			
 	lds	Reg2,XO_DacH
@@ -8211,8 +8213,8 @@ Channel2SetDAC:
 	lds	Reg1,Master_DimL		;
 
 	lds	Reg0,ModeFlagsL
-	sbrs	Reg0,ModeChangeOver
 	sbrs	F_IdentifyActive,IdentifyActive
+	sbrs	Reg0,ModeChangeOver
 	rjmp	Ch2_SetDAC
 			
 	lds	Reg2,XO_DacH
@@ -8326,8 +8328,8 @@ Channel3SetDAC:
 	lds	Reg1,Master_DimL		;
 
 	lds	Reg0,ModeFlagsL
-	sbrs	Reg0,ModeChangeOver
 	sbrs	F_IdentifyActive,IdentifyActive
+	sbrs	Reg0,ModeChangeOver
 	rjmp	Ch3_SetDAC
 			
 	lds	Reg2,XO_DacH
@@ -8441,8 +8443,8 @@ Channel4SetDAC:
 	lds	Reg1,Master_DimL		;
 
 	lds	Reg0,ModeFlagsL
-	sbrs	Reg0,ModeChangeOver
 	sbrs	F_IdentifyActive,IdentifyActive
+	sbrs	Reg0,ModeChangeOver
 	rjmp	Ch4_SetDAC
 			
 	lds	Reg2,XO_DacH
