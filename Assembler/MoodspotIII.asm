@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.1 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.1_V4.2.asm
+;*  Version   :	Application V3.2 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.2_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=1
+.equ	FW_Minor=2
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -71,6 +71,10 @@
 ;*	Low output PWM correction on all channels for XmegaA4
 ;*	Mode M5 DMXfail bug solved
 ;*	PWM4_Count bug solved
+;* V3.2	HF/MF/LF table bug solved for DAC=255
+;*	Set index to 255 for NoDAC in HF/MF/LF Table
+;*	PWM Filtering & Refresh @100Hz
+;*	Cap switching faster again
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -209,9 +213,9 @@
 .equ	VOverVoltageHyst=1
 
 .equ	PWM_HighFrequency1=22000	; High PWM Frequency
-.equ	PWM_HighFrequency2=22100	; High PWM Frequenc
-.equ	PWM_HighFrequency3=22200	; High PWM Frequenc
-.equ	PWM_HighFrequency4=22300	; High PWM Frequenc
+.equ	PWM_HighFrequency2=22100	; High PWM Frequency
+.equ	PWM_HighFrequency3=22200	; High PWM Frequency
+.equ	PWM_HighFrequency4=22300	; High PWM Frequency
 .equ	PWM_LowFrequency1=3400		; Low PWM Frequency (min 2000)
 .equ	PWM_LowFrequency2=3420		; Low PWM Frequency (min 2000)
 .equ	PWM_LowFrequency3=3440		; Low PWM Frequency (min 2000)
@@ -228,7 +232,7 @@
 .equ	Preambles=25
 .equ	PAGESIZE=64			; FLASH PageSize
 
-.equ	DMX_DimSpeed=3		; Dimming filter speed 		2=Fast, 7=Slow
+.equ	DMX_DimSpeed=4		; Dimming filter speed @100Hz	2=Fast, 7=Slow
 .equ	PowerDerate_Speed=5
 
 .equ	Data_Timeout=20		; 20= 0,4sec Timeout
@@ -845,6 +849,7 @@ PreambleCount:.BYTE 1
 SecondCount:.BYTE 1
 MinuteCount:.BYTE 1
 QuarterCount:.BYTE 1
+Count50Hz:	.BYTE 1
 
 DataFailMin:.BYTE 1
 DataFailMax:.BYTE 1
@@ -3271,7 +3276,7 @@ Do_TimerIRQ:
 	rjmp	End_SecondCount
 
 ResetSecondCount:
-	ldi	Reg0,12
+	ldi	Reg0,24
 	sts	SecondCount,Reg0
 
 ;* ------------------------------------------------------------------------
@@ -3637,6 +3642,83 @@ WriteLogPage:				;
 	call	Write_LogPage		;
 
 End_SecondCount:
+
+;* ------------------------------------------------------------------------
+;*  Channel Output Handling @100Hz:
+;* ------------------------------------------------------------------------
+
+	rcall	CalculateModes
+
+	clr	Reg0
+
+	lds	Reg1,Ch1_DmxH
+	cpse	Reg1,Zero
+	sbr	Reg0,(1<<0)
+
+	lds	Reg2,NrOutputs
+	cpi	Reg2,1
+	breq	CheckSource_
+
+	lds	Reg1,Ch2_DmxH
+	cpse	Reg1,Zero
+	sbr	Reg0,(1<<1)
+
+	lds	Reg2,NrOutputs
+	cpi	Reg2,2
+	breq	CheckSource_
+
+	lds	Reg1,Ch3_DmxH
+	cpse	Reg1,Zero
+	sbr	Reg0,(1<<2)
+
+	lds	Reg2,NrOutputs
+	cpi	Reg2,3
+	breq	CheckSource_
+
+	lds	Reg1,Ch4_DmxH
+	cpse	Reg1,Zero
+	sbr	Reg0,(1<<3)
+
+CheckSource_:
+	ldi	Reg1,0x30				; Source TestMode
+	sbrc	F_TestMode,TestMode			;
+	rjmp	CheckSource				;
+
+	clr	Reg1				; Source DataFail
+	sbrc	F_DataFail,DataFail			;
+	rjmp	CheckSource				;
+
+	ldi	Reg1,0x20				; Source IZIlink
+
+CheckSource:
+	lds	Reg2,StatusByte			;
+
+	mov	Reg4,Reg2				; Compare Source
+	andi	Reg2,0x30				;
+	cp	Reg1,Reg2				;
+	mov	Reg2,Reg4
+	breq	SetStatus				;
+
+	andi	Reg2,~0x3F				; Clear channel bits
+	or	Reg2,Reg1				; And set new Source
+
+SetStatus:
+	or	Reg2,Reg0				; Add Channel bits
+	sts	StatusByte,Reg2			;
+
+	call	CalculateDIM
+	call	CalculatePWM
+
+;* ------------------------------------------------------------------------
+;*  50Hz:
+;* ------------------------------------------------------------------------
+
+	lds	Reg0,Count50Hz
+	inc	Reg0
+	sts	Count50Hz,Reg0
+
+	sbrs	Reg0,0
+	rjmp	END_TimerIRQ
 
 ;* ------------------------------------------------------------------------
 ;*  Timer Synchronisation:
@@ -4729,72 +4811,6 @@ End_StatusLEDHandling:
 SetComQuality:
 	sts	M_ComQuality100,R1
 	sts	ComQuality255,Reg1
-
-;* ------------------------------------------------------------------------
-;*  Channel Output Handling:
-;* ------------------------------------------------------------------------
-
-	rcall	CalculateModes
-
-	clr	Reg0
-
-	lds	Reg1,Ch1_DmxH
-	cpse	Reg1,Zero
-	sbr	Reg0,(1<<0)
-
-	lds	Reg2,NrOutputs
-	cpi	Reg2,1
-	breq	CheckSource_
-
-	lds	Reg1,Ch2_DmxH
-	cpse	Reg1,Zero
-	sbr	Reg0,(1<<1)
-
-	lds	Reg2,NrOutputs
-	cpi	Reg2,2
-	breq	CheckSource_
-
-	lds	Reg1,Ch3_DmxH
-	cpse	Reg1,Zero
-	sbr	Reg0,(1<<2)
-
-	lds	Reg2,NrOutputs
-	cpi	Reg2,3
-	breq	CheckSource_
-
-	lds	Reg1,Ch4_DmxH
-	cpse	Reg1,Zero
-	sbr	Reg0,(1<<3)
-
-CheckSource_:
-	ldi	Reg1,0x30				; Source TestMode
-	sbrc	F_TestMode,TestMode			;
-	rjmp	CheckSource				;
-
-	clr	Reg1				; Source DataFail
-	sbrc	F_DataFail,DataFail			;
-	rjmp	CheckSource				;
-
-	ldi	Reg1,0x20				; Source IZIlink
-
-CheckSource:
-	lds	Reg2,StatusByte			;
-
-	mov	Reg4,Reg2				; Compare Source
-	andi	Reg2,0x30				;
-	cp	Reg1,Reg2				;
-	mov	Reg2,Reg4
-	breq	SetStatus				;
-
-	andi	Reg2,~0x3F				; Clear channel bits
-	or	Reg2,Reg1				; And set new Source
-
-SetStatus:
-	or	Reg2,Reg0				; Add Channel bits
-	sts	StatusByte,Reg2			;
-
-	rcall	CalculateDIM
-	rcall	CalculatePWM
 
 ;* ------------------------------------------------------------------------
 ;*  Set Status Table:
@@ -8017,6 +8033,9 @@ End_Ch1_SetFreqFlags:
 
 	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
 	ldi	zl,low(2*LFMFHF_Table)		;
+
+	sbrc	F_NoDAC,NoDAC
+	ser	Reg2
 	
 	subi	Reg2,50			; Table starts at DAC=50
 	brcs	Ch1_DacLow			; DAC HighByte already in Reg2
@@ -8129,7 +8148,10 @@ End_Ch2_SetFreqFlags:
 
 	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
 	ldi	zl,low(2*LFMFHF_Table)		;
-	
+
+	sbrc	F_NoDAC,NoDAC
+	ser	Reg2
+		
 	subi	Reg2,50			; Table starts at DAC=50
 	brcs	Ch2_DacLow			; DAC HighByte already in Reg2
 
@@ -8241,6 +8263,9 @@ End_Ch3_SetFreqFlags:
 	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
 	ldi	zl,low(2*LFMFHF_Table)		;
 
+	sbrc	F_NoDAC,NoDAC
+	ser	Reg2
+
 	subi	Reg2,50			; Table starts at DAC=50
 	brcs	Ch3_DacLow			; DAC HighByte already in Reg2
 
@@ -8351,6 +8376,11 @@ End_Ch4_SetFreqFlags:
 
 	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
 	ldi	zl,low(2*LFMFHF_Table)		;
+
+	sbrc	F_NoDAC,NoDAC
+	ser	Reg2
+	sbrc	F_XmegaA4,XmegaA4
+	ser	Reg2
 
 	subi	Reg2,50			; Table starts at DAC=50
 	brcs	Ch4_DacLow			; DAC HighByte already in Reg2
@@ -12561,18 +12591,18 @@ TXenable_:
 End_SendDiscoverReply:
 
 ;* ------------------------------------------------------------------------
-;*  Do rest of timer every 20ms:
+;*  Do rest of timer every 10ms:
 ;* ------------------------------------------------------------------------
 
 	lds	Reg0,TimerIRQCount
 	inc	Reg0
 	sts	TimerIRQCount,Reg0
 
-	cpi	Reg0,20
-	breq	TimerE0_20ms
+	cpi	Reg0,10
+	breq	TimerE0_10ms
 	rjmp	End_TimerE0
 
-TimerE0_20ms:
+TimerE0_10ms:
 	sts	TimerIRQCount,Zero
 	sbr	F_TimerIRQ,(1<<TimerIRQ)
 
@@ -13551,7 +13581,7 @@ PWM1_CountOk:
 	rjmp	PWM1_HF
 
 PWM1_Freq:
-	andi	Reg0,0x1F
+	andi	Reg0,0x0F
 	brne	PWM1_SetPWM
 
 	sbrs	F_EnableMF1,EnableMF1		;
@@ -13727,7 +13757,7 @@ PWM2_CountOk:
 	rjmp	PWM2_HF
 
 PWM2_Freq:
-	andi	Reg0,0x1F
+	andi	Reg0,0x0F
 	brne	PWM2_SetPWM
 
 	sbrs	F_EnableMF2,EnableMF2
@@ -13897,7 +13927,7 @@ PWM3_CountOk:
 	rjmp	PWM3_HF
 
 PWM3_Freq:
-	andi	Reg0,0x1F
+	andi	Reg0,0x0F
 	brne	PWM3_SetPWM
 
 	sbrs	F_EnableMF3,EnableMF3
@@ -14085,7 +14115,7 @@ PWM4_CountOk:
 	rjmp	PWM4_HF
 
 PWM4_Freq:
-	andi	Reg0,0x1F			; Counter in Reg0
+	andi	Reg0,0x0F			; Counter in Reg0
 	brne	PWM4_SetPWM
 
 	sbrs	F_EnableMF4,EnableMF4
@@ -14595,6 +14625,7 @@ LFMFHF_Table:	; MoodspotIII, 150uH, 27k, 220pF/220pF/680pF, 0E27; Start at DAC=5
 	.db	234,	249
 	.db	234,	249
 	.db	234,	249
+	.db	235,	249
 	.db	235,	249
 	.db	235,	249
 	.db	235,	249
