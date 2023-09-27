@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.0 Bootloader V4.1
-;*  File      :	MoodspotIII_V3.0_V4.1.asm
+;*  Version   :	Application V3.0 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.0_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -57,9 +57,10 @@
 ;*	Internal Temp limits updated
 ;* V2.2	MCP4725A0/A1/A2/A3 supported
 ;*	Bug: Blink_GreenDatafail
-;* V4.0	Compatible with Extended Table
+;* V3.0	Compatible with Extended Table
 ;*	Table from Flash possible
 ;*	WD3000 EmmiterTable added (From Flash)
+;*	ToDo: Output only for TW?????
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -67,7 +68,10 @@
 ;*
 ;* 0= 25W WRGB (LE3543RGBW37)
 ;* 27= 35W WRGB (LE3543RGBW37 8W/mK PCB)
-;* 20= WD3000 (35W), Table from Flash
+;* 29= WD3000 (35W), Table from Flash
+;* 30= VAR2 (35W), Table from Flash
+;* 31= VAR3 (35W), Table from Flash
+;* 32= VAR4 (35W), Table from Flash
 ;*
 ;* ------------------------------------------------------------------------
 
@@ -14835,11 +14839,11 @@ CRC:	.db	0xFF,0xFF
 #ifdef Bootloader
 ;* ------------------------------------------------------------------------
 ;*  BootLoader Start:
-;*  Bootloader Version V4.1
+;*  Bootloader Version V4.2
 ;*
 ;*  IZI-Link Bootloader Revision:
 .equ	BTL_Major=4
-.equ	BTL_Minor=1
+.equ	BTL_Minor=2
 ;*  IZI-Link Protocol Revision:
 .equ	B_Protocol_Major=1
 .equ	B_Protocol_Minor=0
@@ -14902,6 +14906,7 @@ CRC:	.db	0xFF,0xFF
 ;* V3.2	UNIO data low before Standby Pulse
 ;* V4.0	Device Identity from Emitter
 ;* V4.1	Table from Flash possible. WD3000 Variant defined
+;* V4.2	Max 4 Variants fixed ID's 29,30,31,32
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -15392,24 +15397,32 @@ B_Init_TimerE0:
 	cpi	Reg0,1			; Variant WD3000
 	breq	B_TableWD3000
 
-;	cpi	Reg0,1			; Variant xxx
-;	breq	Table_xxx
+	cpi	Reg0,2			; Variant xxx
+	breq	B_Table_Var2
+
+	cpi	Reg0,3			; Variant xxx
+	breq	B_Table_Var3
+
+	cpi	Reg0,4			; Variant xxx
+	breq	B_Table_Var4
 
 	rjmp	B_End_DeviceType
 
 B_TableWD3000:
-	ldi	zh,high(2*WD3000_EmitterTable)
-	ldi	zl,low(2*WD3000_EmitterTable)
-	call	B_ReadTableFromFlash
-;	rjmp	B_EmitterTableOk
+	ldi	Reg0,MoodSpotIII_WD3000
+	rjmp	B_SetDeviceType
 
-;Table_xxx:
+B_Table_Var2:
+	ldi	Reg0,30
+	rjmp	B_SetDeviceType
 
+B_Table_Var3:
+	ldi	Reg0,31
+	rjmp	B_SetDeviceType
 
-
-
-
-
+B_Table_Var4:
+	ldi	Reg0,32
+	rjmp	B_SetDeviceType
 
 B_EmitterTableOk:
 	lds	Reg0,EmitterType		;
