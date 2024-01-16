@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.6 Bootloader V4.2
-;*  File      :	MoodspotIII_V3._V4.2.asm
+;*  Version   :	Application V3.7 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.7_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=6
+.equ	FW_Minor=7
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -21,9 +21,9 @@
 ;* ------------------------------------------------------------------------
 
 #define Application
-#define Bootloader
+;#define Bootloader
 
-#define CRC_Off
+;#define CRC_Off
 ;#define TESTING
 ;#define NoLEDRed
 ;#define NoLEDGreen
@@ -91,6 +91,7 @@
 ;*	Xover/Identify DAC set bug solved
 ;* V3.6	Channels Different PWM bug solved
 ;*	LFMFHF Table bug solved
+;* V3.7	DACs always on, Ch3 DAC refresh at +/-100kHz for ATxmega32A4 
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -790,8 +791,15 @@ DriverID2:	.BYTE 1		;
 DriverID1:	.BYTE 1		;
 DriverID0:	.BYTE 1		; Associated DriverID number lowest byte
 
-ProcessorType:.BYTE 1		;
-
+ProcessorType:.BYTE 1		; bit0= 'U'
+			; bit1= 16k
+			; bit2= 32k
+			; bit3= 64k
+RevID:	.BYTE 1		; 0= Rev A, uP= A4
+			; 1= Rev B, uP= A4
+			; 2= Rev C, Does not exist
+			; 3= Rev D, Does not exist
+			; 4= Rev E, uP= A4U
 DataCount:	.BYTE 1
 StartByte:	.BYTE 1
 FrameSize:	.BYTE 1
@@ -864,6 +872,7 @@ DataFailMode:.BYTE 1
 
 ReplyTimeout:.BYTE 1
 TimerIRQCount:.BYTE 1
+DACprescaler:.BYTE 1
 PreambleCount:.BYTE 1
 
 SecondCount:.BYTE 1
@@ -1630,14 +1639,16 @@ Reset:
 	ldi	Reg2,(1<<2)|(1<<0)		; Set uP to 32A4U
 
 	lds	Reg0,MCU_REVID
+	sts	RevID,Reg0
+
 	cpi	Reg0,4
 	brcc	SetProcessor_A4U
 	cbr	Reg2,(1<<0)			; Remove 'U'
 	sbr	F_XmegaA4,(1<<XmegaA4)	
 SetProcessor_A4U:
 
-	sbrc	F_XmegaA4,XmegaA4		; DAC off for A4 
-	sbr	F_NoDAC,(1<<NoDAC)		;
+;	sbrc	F_XmegaA4,XmegaA4		; DAC off for A4 
+;	sbr	F_NoDAC,(1<<NoDAC)		;
 
 ;* ------------------------------------------------------------------------
 ;*  Check FUSEBYTE5 to check for correct .elf:
@@ -2058,6 +2069,25 @@ Reset_WDRCount:
 
 MainLoop:	
 	wdr
+
+;* ------------------------------------------------------------------------
+;*  Set DAC Ch3:
+;* ------------------------------------------------------------------------
+
+	lds	Reg0,DACprescaler		; Prescaler /4
+	inc	Reg0			; DacUpdate +/- 130kHz max
+	sts	DACprescaler,Reg0		;
+	andi	Reg0,0x03			;
+	brne	End_SetDacCh3		;
+
+	sbrs	F_XmegaA4,XmegaA4		;
+	rjmp	End_SetDacCh3		;
+
+	lds	Reg0,Ch3_DACL		; Set DAC
+	sts	DACB_CH1DATA,Reg0		;
+	lds	Reg0,Ch3_DACH		;
+	sts	DACB_CH1DATA+1,Reg0		;
+End_SetDacCh3:
 
 ;* ------------------------------------------------------------------------
 ;*  Switch Handler:
@@ -8507,8 +8537,6 @@ End_Ch4_SetFreqFlags:
 
 	sbrc	F_NoDAC,NoDAC
 	ser	Reg2
-	sbrc	F_XmegaA4,XmegaA4
-	ser	Reg2
 
 	subi	Reg2,50			; Table starts at DAC=50
 	brcs	Ch4_DacLow			; DAC HighByte already in Reg2
@@ -9415,8 +9443,6 @@ Ch4_CalculatePWM:
 	lds	Reg1,Master_DimL		;
 
 	ldi	Reg0,INT((PWM_LowFrequency4+499)/500)
-	sbrc	F_XmegaA4,XmegaA4
-	ldi	Reg0,INT((PWM_MinFrequency4+499)/500)
 	sbrc	F_NoDAC,NoDAC
 	ldi	Reg0,INT((PWM_MinFrequency4+499)/500)
 
@@ -9453,13 +9479,9 @@ Ch4_DIMlevel1:
 	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency4)); Set PWM Period for Low Frequency
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency4));
 
-	sbrc	F_XmegaA4,XmegaA4
-	rjmp	Ch4_DIMlevel1_
-
 	sbrs	F_NoDAC,NoDAC
 	rjmp	Ch4_SetPeriod
 
-Ch4_DIMlevel1_:
 	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency4)); Set PWM Period for Low Frequency
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency4));
 
@@ -9479,11 +9501,9 @@ Ch4_End_SetPeriod:
 	lds	Reg3,Ch4_PwmH
 	lds	Reg2,Ch4_PwmL
 
-	sbrc	F_NoDAC,NoDAC
-	rjmp	Ch4_DACoff			;
-
-	sbrs	F_XmegaA4,XmegaA4		; Devices with ATxmega32A4 do not use the Ch4 DAC
+	sbrs	F_NoDAC,NoDAC
 	rjmp	Ch4_DACon			;
+
 Ch4_DACoff:					;
 	lds	Reg5,Ch4_DACH		;
 	lds	Reg4,Ch4_DACL		;
@@ -9503,7 +9523,6 @@ Ch4_DACoff_:
 	adc	Reg5,Reg1
 	rcall	Mul_16x16			;
 Ch4_DACon:
-
 	lds	Reg0,Ch4_CC			; Get CompareChannel Register
 
 	cp	Reg2,Zero
@@ -9624,8 +9643,6 @@ Ch4_SetPWMHF_:
 
 	lds	Reg0,Ch4_DACH		; Compensate Risetime
 	sbrc	F_NoDAC,NoDAC		;
-	ser	Reg0			;
-	sbrc	F_XmegaA4,XmegaA4		;
 	ser	Reg0			;
 	lds	Reg1,RiseTimeCh4		; Get Risetime in ns
 	com	Reg0			;
@@ -10225,8 +10242,6 @@ Init_PortB:
 	sts	PORTB_PIN3CTRL,Zero		;
 
 	clr	Reg0			; Set pin-settings port B
-	sbrc	F_XmegaA4,XmegaA4		;
-	ldi	Reg0,0x04			;
 	sbrc	F_NoDAC,NoDAC
 	ldi	Reg0,0x0C			;
 	sts	PORTB_OUT,Reg0		;
@@ -10738,10 +10753,6 @@ Init_TimerC0:				; TimerC0 is used for PWM4
 
 	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency4)); Set PWM Period for Low Frequency
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency4));
-	sbrc	F_XmegaA4,XmegaA4
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency4));
-	sbrc	F_XmegaA4,XmegaA4
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency4));
 	sbrc	F_NoDAC,NoDAC
 	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency4))
 	sbrc	F_NoDAC,NoDAC
@@ -10752,10 +10763,6 @@ Init_TimerC0:				; TimerC0 is used for PWM4
 
 	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency3)); Set PWM Period for Low Frequency
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency3));
-	sbrc	F_XmegaA4,XmegaA4
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency3));
-	sbrc	F_XmegaA4,XmegaA4
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency3));
 	sbrc	F_NoDAC,NoDAC
 	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency3))
 	sbrc	F_NoDAC,NoDAC
@@ -10819,9 +10826,7 @@ Init_DAC:
 	sbrc	F_NoDAC,NoDAC
 	rjmp	Init_DAC_NoDAC
 
-	ldi	Reg0,DAC_CH1EN_bm|DAC_ENABLE_bm	; Enable DAC's
-	sbrs	F_XmegaA4,XmegaA4		; In ATxmegaA4 enable only DAC1
-	ori	Reg0,DAC_CH0EN_bm		;
+	ldi	Reg0,DAC_CH1EN_bm|DAC_CH0EN_bm|DAC_ENABLE_bm; Enable DAC's
 	sts	DACB_CTRLA,Reg0		;
 
 	ldi	Reg0,DAC_CHSEL1_bm		; Set DAC to Dual Channel
