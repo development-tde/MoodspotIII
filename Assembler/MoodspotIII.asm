@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.7 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.7_V4.2.asm
+;*  Version   :	Application V3.8 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.8_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=7
+.equ	FW_Minor=8
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -92,6 +92,17 @@
 ;* V3.6	Channels Different PWM bug solved
 ;*	LFMFHF Table bug solved
 ;* V3.7	DACs always on, Ch3 DAC refresh at +/-100kHz for ATxmega32A4 
+;* V3.8	PWM not 'inverted'
+;*	Ch1 LM3409 EN signal on GPIO Output
+;*	Multiply Functions improved
+;*	Random generator added
+;*	DAC increases from DMX= 0
+;*	DAC minumum Values changed
+;*	DACimmediateHF changed
+;*	DACmax bug solved
+;*	PWM Frequency Slope changed
+;*	Power Calculator improved
+;*	Ch4 Risetime Correction bug solved
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -230,14 +241,7 @@
 .equ	VOverVoltageHyst=1
 
 .equ	PWM_HighFrequency=22000		; High PWM Frequency
-.equ	PWM_LowFrequency1=3400		; Low PWM Frequency (min 2000)
-.equ	PWM_LowFrequency2=3420		; Low PWM Frequency (min 2000)
-.equ	PWM_LowFrequency3=3440		; Low PWM Frequency (min 2000)
-.equ	PWM_LowFrequency4=3460		; Low PWM Frequency (min 2000)
-.equ	PWM_MinFrequency1=2000		; Low PWM Frequency used in NoDAC mode
-.equ	PWM_MinFrequency2=2020		; Low PWM Frequency used in NoDAC mode
-.equ	PWM_MinFrequency3=2040		; Low PWM Frequency used in NoDAC mode
-.equ	PWM_MinFrequency4=2060		; Low PWM Frequency used in NoDAC mode
+.equ	PWM_LowFrequency=3400		; Low PWM Frequency (min 2000)
 
 .equ	Core_Clock=30000000
 .equ	PWM_ClockHiRes=Core_Clock*4
@@ -269,7 +273,7 @@
 ;* ------------------------------------------------------------------------
 
 .equ	Maximum_Power=35		; 35Watt max for MoodspotIII
-.equ	Efficiency=151		; 85% (128/0.85= 151)
+;.equ	Efficiency=151		; 85% (128/0.85= 151)
 
 .equ	Int_ADCNTCThresholdTemp=6480	; Threshold at 103degC= 6480
 .equ	Int_ADCNTCOffTemp=5728		; Fully derated at 108degC= 5728
@@ -279,16 +283,17 @@
 .equ	MaxCurrentLF=217		;
 
 ;*  Minimum DAC values to prevent discontinuous switching:
-.equ	DacMinimumHF=32		; DACminimum=17 for High Switching Frequency
-.equ	DacMinimumMF=60		; DACminimum=33 for Mid Switching Frequency
-.equ	DacMinimumLF=100		; DACminimum=84 for Low Switching Frequency
+.equ	DacMinimumHF=25		; DACminimum=17 for High Switching Frequency
+				; Must be > EfactorHF / Dfactor
+.equ	DacMinimumMF=80		; DACminimum=33 for Mid Switching Frequency
+.equ	DacMinimumLF=125		; DACminimum=84 for Low Switching Frequency
 
-.equ	DACimmediate=50		; Immediately go to HF if DAC below DACimmediate
+.equ	DACimmediate=40		; Immediately go to HF if DAC below DACimmediate
 
 ;* 'A' factors (1000*Roff*Coff)/(2*L):
-.equ	AfactorHF=20
-.equ	AfactorMF=40
-.equ	AfactorLF=101
+.equ	AfactorHF=25;20
+.equ	AfactorMF=49;40
+.equ	AfactorLF=125;101
 
 ;* 'C' factor ((1024/1000)*5*Rsns*(256/DACref)*Rdiv):
 .equ	Cfactor=268
@@ -303,6 +308,15 @@
 
 ;* ADC constants:
 .equ	ADCconstantVin=226		; 4*ADCref*(Rtop+Rbot)/Rbot
+
+;* Power Calculator:
+.equ	Dfactor=332
+.equ	EfactorHF=2133
+.equ	EfactorMF=4266
+.equ	EfactorLF=10860
+
+.equ	PowerCorr=130		; Power Correctionfactor 1,017x (*128= 130)
+.equ	IdlePower=3			; 0.011A*48*6= 3
 
 ;* ------------------------------------------------------------------------
 ;*  IO Definitions:
@@ -389,6 +403,7 @@
 .equ	PIN_PWM1=0
 .equ	PortSET_PWM1=PORTD_OUTSET
 .equ	PortCLR_PWM1=PORTD_OUTCLR
+.equ	PortIN_PWM1=PORTD_IN
 
 .equ	PIN_PWM1_EN=1
 .equ	PortSET_PWM1_EN=PORTD_OUTSET
@@ -407,6 +422,7 @@
 .equ	PIN_PWM3=4
 .equ	PortSET_PWM3=PORTD_OUTSET
 .equ	PortCLR_PWM3=PORTD_OUTCLR
+.equ	PortIN_PWM3=PORTD_IN
 
 .equ	PIN_PWM2_ENa=5			; For PCB < 21010603
 .equ	PortSET_PWM2_ENa=PORTD_OUTSET		;
@@ -654,18 +670,14 @@
 .def	F_XmegaA4=R22
 .equ	XmegaA4=6
 
-.def	F_NoDAC=R22
-.equ	NoDAC=7
-
 ;* ------------------------------------------------------------------------
 ;*  Timer Equates:
 ;* ------------------------------------------------------------------------
 
-.equ	Ch1_CC_bm=TC0_CCAEN_bm
-.equ	Ch1EN_CC_bm=TC0_CCBEN_bm
-.equ	Ch2_CC_bm=TC1_CCAEN_bm
-.equ	Ch3_CC_bm=TC1_CCAEN_bm
-.equ	Ch4_CC_bm=TC0_CCAEN_bm
+.equ	Ch1_CC_bp=TC0_CCAEN_bp
+.equ	Ch2_CC_bp=TC1_CCAEN_bp
+.equ	Ch3_CC_bp=TC1_CCAEN_bp
+.equ	Ch4_CC_bp=TC0_CCAEN_bp
 
 ;* ------------------------------------------------------------------------
 ;*  ADC Channels:
@@ -740,11 +752,11 @@
 .DEF Reg7=R8		;
 .DEF Reg8=R9		;
 .DEF Reg9=R10		;
-;.DEF =R11		;
-.DEF PIN_PWM2En_Set=R12		;
-.DEF PIN_PWM3En_Set=R13		;
-.DEF PIN_PWM4En_Set=R14		;
-.DEF TmpSREG=R15		;
+.DEF TmpSRegL=R11		;
+.DEF TmpRegM1=R12		;
+.DEF TmpRegM2=R13		;
+.DEF TmpRegH=R14		;
+.DEF TmpSRegM=R15		;
 
 .DEF Flags1=R16		;
 .DEF Flags2=R17		;
@@ -890,6 +902,9 @@ MaxCurrent:	.BYTE 1
 
 MaxRippleCurrent:.BYTE 1
 
+Tmp_yl:	.BYTE 1
+Tmp_yh:	.BYTE 1
+
 RX_yl:	.BYTE 1
 RX_yh:	.BYTE 1
 
@@ -898,43 +913,21 @@ TX_yh:	.BYTE 1
 
 VinL:	.BYTE 1
 
-PowerChannel:.BYTE 1
-
 ADC_Vch1H:	.BYTE 1
 ADC_Vch1L:	.BYTE 1
-Ch1_DACH:	.BYTE 1
-Ch1_Power:	.BYTE 1			; Power in (W)*6
+ADC_Vch10:	.BYTE 1
 
 ADC_Vch2H:	.BYTE 1
 ADC_Vch2L:	.BYTE 1
-Ch2_DACH:	.BYTE 1
-Ch2_Power:	.BYTE 1			; Power in (W)*6
+ADC_Vch20:	.BYTE 1
 
 ADC_Vch3H:	.BYTE 1
 ADC_Vch3L:	.BYTE 1
-Ch3_DACH:	.BYTE 1
-Ch3_Power:	.BYTE 1			; Power in (W)*6
+ADC_Vch30:	.BYTE 1
 
 ADC_Vch4H:	.BYTE 1
 ADC_Vch4L:	.BYTE 1
-Ch4_DACH:	.BYTE 1
-Ch4_Power:	.BYTE 1			; Power in (W)*6
-
-ADC_Vch10:	.BYTE 1
-Vch1H:	.BYTE 1
-Vch1L:	.BYTE 1
-
-ADC_Vch20:	.BYTE 1
-Vch2H:	.BYTE 1
-Vch2L:	.BYTE 1
-
-ADC_Vch30:	.BYTE 1
-Vch3H:	.BYTE 1
-Vch3L:	.BYTE 1
-
 ADC_Vch40:	.BYTE 1
-Vch4H:	.BYTE 1
-Vch4L:	.BYTE 1
 
 Vch1CalcH:	.BYTE 1
 Vch1CalcL:	.BYTE 1
@@ -948,9 +941,13 @@ Vch3CalcL:	.BYTE 1
 Vch4CalcH:	.BYTE 1
 Vch4CalcL:	.BYTE 1
 
+Ch1_DACH:	.BYTE 1
 Ch1_DACL:	.BYTE 1
+Ch2_DACH:	.BYTE 1
 Ch2_DACL:	.BYTE 1
+Ch3_DACH:	.BYTE 1
 Ch3_DACL:	.BYTE 1
+Ch4_DACH:	.BYTE 1
 Ch4_DACL:	.BYTE 1
 
 SetOutputOpenCount1:.BYTE 1
@@ -1093,33 +1090,14 @@ Ch2_CC:	.BYTE 1
 Ch3_CC:	.BYTE 1
 Ch4_CC:	.BYTE 1
 
-Ch1_PWMHH:	.BYTE 1
-Ch1_PWMHL:	.BYTE 1
-Ch1_PWMMH:	.BYTE 1
-Ch1_PWMML:	.BYTE 1
-Ch1_PWMLH:	.BYTE 1
-Ch1_PWMLL:	.BYTE 1
-
-Ch2_PWMHH:	.BYTE 1
-Ch2_PWMHL:	.BYTE 1
-Ch2_PWMMH:	.BYTE 1
-Ch2_PWMML:	.BYTE 1
-Ch2_PWMLH:	.BYTE 1
-Ch2_PWMLL:	.BYTE 1
-
-Ch3_PWMHH:	.BYTE 1
-Ch3_PWMHL:	.BYTE 1
-Ch3_PWMMH:	.BYTE 1
-Ch3_PWMML:	.BYTE 1
-Ch3_PWMLH:	.BYTE 1
-Ch3_PWMLL:	.BYTE 1
-
-Ch4_PWMHH:	.BYTE 1
-Ch4_PWMHL:	.BYTE 1
-Ch4_PWMMH:	.BYTE 1
-Ch4_PWMML:	.BYTE 1
-Ch4_PWMLH:	.BYTE 1
-Ch4_PWMLL:	.BYTE 1
+Ch1_CCH:	.BYTE 1
+Ch1_CCL:	.BYTE 1
+Ch2_CCH:	.BYTE 1
+Ch2_CCL:	.BYTE 1
+Ch3_CCH:	.BYTE 1
+Ch3_CCL:	.BYTE 1
+Ch4_CCH:	.BYTE 1
+Ch4_CCL:	.BYTE 1
 
 PWM1_FreqCapsOnHF:.BYTE 1
 PWM1_FreqCapsOnMF:.BYTE 1
@@ -1172,9 +1150,14 @@ PWM2_Count:	.BYTE 1
 PWM3_Count:	.BYTE 1
 PWM4_Count:	.BYTE 1
 
-PIN_PWM2En_Clr:.BYTE 1
-PIN_PWM3En_Clr:.BYTE 1
-PIN_PWM4En_Clr:.BYTE 1
+PIN_PWM1En_CLR:.BYTE 1
+PIN_PWM1En_SET:.BYTE 1
+PIN_PWM2En_CLR:.BYTE 1
+PIN_PWM2En_SET:.BYTE 1
+PIN_PWM3En_CLR:.BYTE 1
+PIN_PWM3En_SET:.BYTE 1
+PIN_PWM4En_CLR:.BYTE 1
+PIN_PWM4En_SET:.BYTE 1
 
 FailCount:	.BYTE 1
 
@@ -1344,6 +1327,22 @@ Contact1Mapping:.BYTE 1			; RefID 33
 FilterMode:	.BYTE 1			; RefID 34
 C_DimCurve:	.BYTE 1			; RefID 35
 
+RandomTable:.BYTE 48*2
+
+Ch1_PWM_Table:.BYTE 16*10
+Ch2_PWM_Table:.BYTE 16*10
+Ch3_PWM_Table:.BYTE 16*10
+Ch4_PWM_Table:.BYTE 16*10
+
+Ch1_yh:	.BYTE 1
+Ch1_yl:	.BYTE 1
+Ch2_yh:	.BYTE 1
+Ch2_yl:	.BYTE 1
+Ch3_yh:	.BYTE 1
+Ch3_yl:	.BYTE 1
+Ch4_yh:	.BYTE 1
+Ch4_yl:	.BYTE 1
+
 ;* ------------------------------------------------------------------------
 
 ExternProdData:.BYTE 16		; Maintain the following Order until SRAM End!!
@@ -1507,16 +1506,16 @@ EEPROM_Log:.BYTE 32*24		;
 .ORG 0x0018	jmp	No_Int	; TWIC_SLAVE	Two-wire interface on Port C Slave interrupt
 .ORG 0x001A	jmp	No_Int	; TWIC_MASTER	Two-wire interface on Port C Master interrupt
 
-.ORG 0x001C	jmp	TimerC0_OVF	; TCC0_OVF		Timer/counter 0 on port C Overflow interrupt
+.ORG 0x001C	jmp	No_Int	; TCC0_OVF		Timer/counter 0 on port C Overflow interrupt
 .ORG 0x001E	jmp	No_Int	; TCC0_ERR		Timer/counter 0 on port C Error interrupt
-.ORG 0x0020	jmp	No_Int	; TCC0_CCA		Timer/counter 0 on port C Compare A interrupt
+.ORG 0x0020	jmp	TimerC0_CCA	; TCC0_CCA		Timer/counter 0 on port C Compare A interrupt
 .ORG 0x0022	jmp	TimerC0_CCB	; TCC0_CCB		Timer/counter 0 on port C Compare B interrupt
 .ORG 0x0024	jmp	No_Int	; TCC0_CCC		Timer/counter 0 on port C Compare C interrupt
 .ORG 0x0026	jmp	No_Int	; TCC0_CCD		Timer/counter 0 on port C Compare D interrupt
 
-.ORG 0x0028	jmp	TimerC1_OVF	; TCC1_OVF		Timer/counter 1 on port C Overflow interrupt
+.ORG 0x0028	jmp	No_Int	; TCC1_OVF		Timer/counter 1 on port C Overflow interrupt
 .ORG 0x002A	jmp	No_Int	; TCC1_ERR		Timer/counter 1 on port C Error interrupt
-.ORG 0x002C	jmp	No_Int	; TCC1_CCA		Timer/counter 1 on port C Compare A interrupt
+.ORG 0x002C	jmp	TimerC1_CCA	; TCC1_CCA		Timer/counter 1 on port C Compare A interrupt
 .ORG 0x002E	jmp	TimerC1_CCB	; TCC1_CCB		Timer/counter 1 on port C Compare B interrupt
 
 .ORG 0x0030	jmp	No_Int	; SPIC_INT		SPI on port C interrupt vector
@@ -1575,16 +1574,16 @@ EEPROM_Log:.BYTE 32*24		;
 .ORG 0x0092	jmp	No_Int	; ADCA_CH2		Analog-to-Digital Converter on Port A Channel 2 Interrupt Vector
 .ORG 0x0094	jmp	No_Int	; ADCA_CH3		Analog-to-Digital Converter on Port A Channel 3 Interrupt Vector
 
-.ORG 0x009A	jmp	TimerD0_OVF	; TCD0_OVF		Timer/counter 0 on port D Overflow interrupt
+.ORG 0x009A	jmp	No_Int	; TCD0_OVF		Timer/counter 0 on port D Overflow interrupt
 .ORG 0x009C	jmp	No_Int	; TCD0_ERR		Timer/counter 0 on port D Error interrupt
-.ORG 0x009E	jmp	No_Int	; TCD0_CCA		Timer/counter 0 on port D Compare A interrupt
-.ORG 0x00A0	jmp	No_Int	; TCD0_CCB		Timer/counter 0 on port D Compare B interrupt
+.ORG 0x009E	jmp	TimerD0_CCA	; TCD0_CCA		Timer/counter 0 on port D Compare A interrupt
+.ORG 0x00A0	jmp	TimerD0_CCB	; TCD0_CCB		Timer/counter 0 on port D Compare B interrupt
 .ORG 0x00A2	jmp	No_Int	; TCD0_CCC		Timer/counter 0 on port D Compare C interrupt
 .ORG 0x00A4	jmp	No_Int	; TCD0_CCD		Timer/counter 0 on port D Compare D interrupt
 
-.ORG 0x00A6	jmp	TimerD1_OVF	; TCD1_OVF		Timer/counter 1 on port D Overflow interrupt
+.ORG 0x00A6	jmp	No_Int	; TCD1_OVF		Timer/counter 1 on port D Overflow interrupt
 .ORG 0x00A8	jmp	No_Int	; TCD1_ERR		Timer/counter 1 on port D Error interrupt
-.ORG 0x00AA	jmp	No_Int	; TCD1_CCA		Timer/counter 1 on port D Compare A interrupt
+.ORG 0x00AA	jmp	TimerD1_CCA	; TCD1_CCA		Timer/counter 1 on port D Compare A interrupt
 .ORG 0x00AC	jmp	TimerD1_CCB	; TCD1_CCB		Timer/counter 1 on port D Compare B interrupt
 
 .ORG 0x00AE	jmp	No_Int	; SPID_INT		SPI on port D interrupt vector
@@ -1646,9 +1645,6 @@ Reset:
 	cbr	Reg2,(1<<0)			; Remove 'U'
 	sbr	F_XmegaA4,(1<<XmegaA4)	
 SetProcessor_A4U:
-
-;	sbrc	F_XmegaA4,XmegaA4		; DAC off for A4 
-;	sbr	F_NoDAC,(1<<NoDAC)		;
 
 ;* ------------------------------------------------------------------------
 ;*  Check FUSEBYTE5 to check for correct .elf:
@@ -1997,18 +1993,10 @@ End_LogPage:
 
 	clr	Reg2			; Init external DACs
 	clr	Reg1			;
-	sbrc	F_NoDAC,NoDAC		;
-	ser	Reg2			;
-	sbrc	F_NoDAC,NoDAC		;
-	ser	Reg1			;
 	call	Set_DAC1_			;
 					;
 	clr	Reg2			;
 	clr	Reg1			;
-	sbrc	F_NoDAC,NoDAC		;
-	ser	Reg2			;
-	sbrc	F_NoDAC,NoDAC		;
-	ser	Reg1			;
 	call	Set_DAC2_			;
 
 	ldi	Reg0,0x01
@@ -2039,6 +2027,52 @@ End_LogPage:
 	ldi	Reg0,Data_Timeout
 	sts	DataTimeout,Reg0
 
+	ldi	zh,high(Random_Table*2)
+	ldi	zl,low(Random_Table*2)
+	ldi	yh,high(RandomTable)
+	ldi	yl,low(RandomTable)
+	sts	Tmp_yh,yh
+	sts	Tmp_yl,yl
+
+	ldi	Reg2,48
+RandomTableLoop:
+	lpm	Reg1,z+
+	lpm	Reg0,z+
+	clr	Reg3
+
+	lsl	Reg0
+	rol	Reg1
+	rol	Reg3
+	lsl	Reg0
+	rol	Reg1
+	rol	Reg3
+
+	st	y+,Reg3
+	st	y+,Reg1
+
+	dec	Reg2
+	brne	RandomTableLoop
+
+	ldi	yh,high(Ch1_PWM_Table)
+	ldi	yl,low(Ch1_PWM_Table)
+	sts	Ch1_yh,yh
+	sts	Ch1_yl,yl
+
+	ldi	yh,high(Ch2_PWM_Table)
+	ldi	yl,low(Ch2_PWM_Table)
+	sts	Ch2_yh,yh
+	sts	Ch2_yl,yl
+
+	ldi	yh,high(Ch3_PWM_Table)
+	ldi	yl,low(Ch3_PWM_Table)
+	sts	Ch3_yh,yh
+	sts	Ch3_yl,yl
+
+	ldi	yh,high(Ch4_PWM_Table)
+	ldi	yl,low(Ch4_PWM_Table)
+	sts	Ch4_yh,yh
+	sts	Ch4_yl,yl
+	
 	lds	Reg0,PMIC_CTRL		; Enable Low&Mid&high Level Interrupts
 	ori	Reg0,PMIC_LOLVLEN_bm|PMIC_MEDLVLEN_bm|PMIC_HILVLEN_bm;
 	sts	PMIC_CTRL,Reg0		;
@@ -2656,9 +2690,7 @@ Do_FWUpdate:
 	sbrs	F_PCB_V03,PCB_V03
 	rjmp	OutputsOff
 
-	ldi	Reg0,(1<<PIN_PWM1_EN)		; Outputs Off PCB >= V03
-	sts	PortCLR_PWM1_EN,Reg0		;
-	ldi	Reg0,(1<<PIN_PWM2_ENb)		;
+	ldi	Reg0,(1<<PIN_PWM2_ENb)		; Outputs Off PCB >= V03
 	sts	PortCLR_PWM2_ENb,Reg0		;
 	ldi	Reg0,(1<<PIN_PWM3_ENb)		;
 	sts	PortCLR_PWM3_EN,Reg0		;
@@ -2668,9 +2700,7 @@ Do_FWUpdate:
 	rjmp	Do_FWUpdate_
 
 OutputsOff:
-	ldi	Reg0,(1<<PIN_PWM1_EN)		; Outputs Off PCB < V03
-	sts	PortCLR_PWM1_EN,Reg0		;
-	ldi	Reg0,(1<<PIN_PWM2_ENa)		;
+	ldi	Reg0,(1<<PIN_PWM2_ENa)		; Outputs Off PCB < V03
 	sts	PortCLR_PWM2_ENa,Reg0		;
 	ldi	Reg0,(1<<PIN_PWM3_ENa)		;
 	sts	PortCLR_PWM3_EN,Reg0		;
@@ -2721,13 +2751,13 @@ Do_FWUpdate_:
 	sts	ADCA_CH0_INTCTRL,Zero		; Reset ADC and ADC interrupt
 
 	ldi	Reg0,(1<<PIN_PWM1)		; PWM1 high
-	sts	PortSET_PWM1,Reg0		;
+	sts	PortCLR_PWM1,Reg0		;
 	ldi	Reg0,(1<<PIN_PWM2)		; PWM2 high
-	sts	PortSET_PWM2,Reg0		;
+	sts	PortCLR_PWM2,Reg0		;
 	ldi	Reg0,(1<<PIN_PWM3)		; PWM3 high
-	sts	PortSET_PWM3,Reg0		;
+	sts	PortCLR_PWM3,Reg0		;
 	ldi	Reg0,(1<<PIN_PWM4)		; PWM4 high
-	sts	PortSET_PWM4,Reg0		;
+	sts	PortCLR_PWM4,Reg0		;
 
 	lds	zh,CMDBuffer+10		; Get Start address
 	lds	zl,CMDBuffer+11		;
@@ -3423,164 +3453,178 @@ ResetSecondCount:
 ;* Power Calculator:
 ;* ------------------------------------------------------------------------
 
-	ldi	yh,high(PowerChannel)		; Calculate 1 Channel at a time
-	ldi	yl,low(PowerChannel)		;
+CalcPowerCh1:
+	clr	Reg7			; Set Reg7 to 1
+	inc	Reg7			;
 
-	ld	Reg0,y
-	inc	Reg0
-	sbrc	Reg0,2
-	clr	Reg0
-	st	y+,Reg0
+	ldi	Reg2,high(DFactor)
+	ldi	Reg1,low(DFactor)
+	lds	Reg0,Ch1_DACH
+	call	Mul_8x16
 
-	lsl	Reg0
-	lsl	Reg0
-	add	yl,Reg0
-	adc	yh,Zero
+	ldi	yh,high(EfactorLF)
+	ldi	yl,low(EfactorLF)
 
-	ld	Reg5,y+			; Get ADC VchannelH
-	ld	Reg4,y+			; & VchannelL
-	mov	Reg3,Reg5			; Calculate ADC^2
-	mov	Reg2,Reg4			;
-	call	Mul_16x16			; Reg3:2= ADC^2/2^16
+	sbrc	F_EnableLF1,EnableLF1
+	rjmp	CalcPowerCh1_
 
-	ldi	Reg0,MaxCurrentHF		; HF Maxcurrent(A)*256
-	ldi	zh,high(CFHF_Table*2)
-	ldi	zl,low(CFHF_Table*2)
+	ldi	yh,high(EfactorMF)
+	ldi	yl,low(EfactorMF)
 
-	lds	Reg1,PowerChannel
-	cpi	Reg1,1
-	breq	Ch2Power
-	cpi	Reg1,2
-	breq	Ch3Power
-	cpi	Reg1,3
-	breq	Ch4Power
+	sbrc	F_EnableMF1,EnableMF1
+	rjmp	CalcPowerCh1_
 
-Ch1Power:
-	sbrs	F_EnableMF1,EnableMF1
-	rjmp	PowerCalc
+	ldi	yh,high(EfactorHF)
+	ldi	yl,low(EfactorHF)
 
-	ldi	Reg0,MaxCurrentMF		; MF Maxcurrent(A)*256
-	inc	zh
+CalcPowerCh1_:
+	sub	Reg0,yl
+	sbc	Reg1,yh
+	sbc	Reg2,Zero
+	sbrs	Reg0,7			; Round up
+	rjmp	CalcPowerCh1__		;
+	add	Reg1,Reg7			;
+	adc	Reg2,Zero			;
+CalcPowerCh1__:				;
 
-	sbrs	F_EnableLF1,EnableLF1
-	rjmp	PowerCalc
+	lds	Reg5,ADC_Vch1H
+	lds	Reg4,ADC_Vch1L
+	mov	Reg3,Reg2
+	mov	Reg2,Reg1
+	call	Mul_16x16
+	sbrc	Reg1,7			; Round up
+	inc	Reg2			;
+	mov	Reg6,Reg2			; Reg2= Ch1 power x6
 
-	ldi	Reg0,MaxCurrentLF		; LF Maxcurrent(A)*256
-	inc	zh
+CalcPowerCh2:
+	ldi	Reg2,high(DFactor)
+	ldi	Reg1,low(DFactor)
+	lds	Reg0,Ch2_DACH
+	call	Mul_8x16
 
-	rjmp	PowerCalc
+	ldi	yh,high(EfactorLF)
+	ldi	yl,low(EfactorLF)
 
-Ch2Power:
-	sbrs	F_EnableMF2,EnableMF2
-	rjmp	PowerCalc
+	sbrc	F_EnableLF2,EnableLF2
+	rjmp	CalcPowerCh2_
 
-	ldi	Reg0,MaxCurrentMF		; MF Maxcurrent(A)*256
-	inc	zh
+	ldi	yh,high(EfactorMF)
+	ldi	yl,low(EfactorMF)
 
-	sbrs	F_EnableLF2,EnableLF2
-	rjmp	PowerCalc
+	sbrc	F_EnableMF2,EnableMF2
+	rjmp	CalcPowerCh2_
 
-	ldi	Reg0,MaxCurrentLF		; LF Maxcurrent(A)*256
-	inc	zh
+	ldi	yh,high(EfactorHF)
+	ldi	yl,low(EfactorHF)
 
-	rjmp	PowerCalc
+CalcPowerCh2_:
+	sub	Reg0,yl
+	sbc	Reg1,yh
+	sbc	Reg2,Zero
+	sbrs	Reg0,7			; Round up
+	rjmp	CalcPowerCh2__		;
+	add	Reg1,Reg7			;
+	adc	Reg2,Zero			;
+CalcPowerCh2__:				;
 
-Ch3Power:
-	sbrs	F_EnableMF3,EnableMF3
-	rjmp	PowerCalc
+	lds	Reg5,ADC_Vch2H
+	lds	Reg4,ADC_Vch2L
+	mov	Reg3,Reg2
+	mov	Reg2,Reg1
+	call	Mul_16x16
+	sbrc	Reg1,7			; Round up
+	inc	Reg2			;
+	add	Reg6,Reg2			; Reg2= Ch2 power x6
 
-	ldi	Reg0,MaxCurrentMF		; MF Maxcurrent(A)*256
-	inc	zh
+CalcPowerCh3:
+	ldi	Reg2,high(DFactor)
+	ldi	Reg1,low(DFactor)
+	lds	Reg0,Ch3_DACH
+	call	Mul_8x16
 
-	sbrs	F_EnableLF3,EnableLF3
-	rjmp	PowerCalc
+	ldi	yh,high(EfactorLF)
+	ldi	yl,low(EfactorLF)
 
-	ldi	Reg0,MaxCurrentLF		; LF Maxcurrent(A)*256
-	inc	zh
+	sbrc	F_EnableLF3,EnableLF3
+	rjmp	CalcPowerCh3_
 
-	rjmp	PowerCalc
+	ldi	yh,high(EfactorMF)
+	ldi	yl,low(EfactorMF)
 
-Ch4Power:
-	sbrs	F_EnableMF4,EnableMF4
-	rjmp	PowerCalc
+	sbrc	F_EnableMF3,EnableMF3
+	rjmp	CalcPowerCh3_
 
-	ldi	Reg0,MaxCurrentMF		; MF Maxcurrent(A)*256
-	inc	zh
+	ldi	yh,high(EfactorHF)
+	ldi	yl,low(EfactorHF)
 
-	sbrs	F_EnableLF4,EnableLF4
-	rjmp	PowerCalc
+CalcPowerCh3_:
+	sub	Reg0,yl
+	sbc	Reg1,yh
+	sbc	Reg2,Zero
+	sbrs	Reg0,7			; Round up
+	rjmp	CalcPowerCh3__		;
+	add	Reg1,Reg7			;
+	adc	Reg2,Zero			;
+CalcPowerCh3__:				;
 
-	ldi	Reg0,MaxCurrentLF		; LF Maxcurrent(A)*256
-	inc	zh
+	lds	Reg5,ADC_Vch3H
+	lds	Reg4,ADC_Vch3L
+	mov	Reg3,Reg2
+	mov	Reg2,Reg1
+	call	Mul_16x16
+	sbrc	Reg1,7			; Round up
+	inc	Reg2			;
+	add	Reg6,Reg2			; Reg2= Ch3 power x6
 
-PowerCalc:
-	ld	Reg1,y+			; Get DAC HighByte
-	add	zl,Reg1			; Compensation Factor for Iripple
-	adc	zh,Zero			;
-	lpm	Reg1,z			;
-	mul	Reg0,Reg1			; R1:R0= Iavg*256*256 = Iavg*2^16
+CalcPowerCh4:
+	ldi	Reg2,high(DFactor)
+	ldi	Reg1,low(DFactor)
+	lds	Reg0,Ch4_DACH
+	call	Mul_8x16
 
-	push	Reg3
-	push	Reg2
+	ldi	yh,high(EfactorLF)
+	ldi	yl,low(EfactorLF)
 
-	mov	Reg5,R1			; Calculate (Iavg*2^16)^2
-	mov	Reg4,R0			;
-	mov	Reg3,R1			;
-	mov	Reg2,R0			;
-	call	Mul_16x16			; Reg3:2= Iavg^2*2^32/2^16 = Iavg^2*2^16
+	sbrc	F_EnableLF4,EnableLF4
+	rjmp	CalcPowerCh4_
 
-	pop	Reg4			; Calculate ADC^2/2^16 * Iavg^2*2^16
-	pop	Reg5			;
-	call	Mul_16x16			; Reg3:2= (ADC^2)*(Iavg^2)/2^16
+	ldi	yh,high(EfactorMF)
+	ldi	yl,low(EfactorMF)
 
-	lsr	Reg3			; Divide by 2^5
-	ror	Reg2			;
-	lsr	Reg3			;
-	ror	Reg2			;
-	lsr	Reg3			;
-	ror	Reg2			;
-	lsr	Reg3			;
-	ror	Reg2			;
-	lsr	Reg3			;
-	ror	Reg2			; Reg3:2= (DAC^2)*(Iavg^2)/2^41
-		
-	ldi	Reg1,high(1023)		; Table has max 1024 entries 
-	ldi	Reg0,low(1023)		;
+	sbrc	F_EnableMF4,EnableMF4
+	rjmp	CalcPowerCh4_
 
-	cp	Reg0,Reg2
-	cpc	Reg1,Reg3
-	brcc	PowerOk
+	ldi	yh,high(EfactorHF)
+	ldi	yl,low(EfactorHF)
 
-	mov	Reg2,Reg0
-	mov	Reg3,Reg1
+CalcPowerCh4_:
+	sub	Reg0,yl
+	sbc	Reg1,yh
+	sbc	Reg2,Zero
+	sbrs	Reg0,7			; Round up
+	rjmp	CalcPowerCh4__		;
+	add	Reg1,Reg7			;
+	adc	Reg2,Zero			;
+CalcPowerCh4__:				;
 
-PowerOk:
-	ldi	zh,high(SQRT_Table*2)
-	ldi	zl,low(SQRT_Table*2)
-	add	zl,Reg2
-	adc	zh,Reg3
-	lpm	Reg0,z			; Reg0= Power*6 (W)
+	lds	Reg5,ADC_Vch4H
+	lds	Reg4,ADC_Vch4L
+	mov	Reg3,Reg2
+	mov	Reg2,Reg1
+	call	Mul_16x16
+	sbrc	Reg1,7			; Round up
+	inc	Reg2			;
+	add	Reg6,Reg2			; Reg2= Ch4 power x6
 
-	ldi	Reg1,Efficiency		;
-	mul	Reg0,Reg1			;
-	lsl	R0			;
-	rol	R1			;
-	st	y,R1			;
+;	ldi	Reg0,PowerCorr		; Power Correctionfactor
+;	mul	Reg6,Reg0			;
+;	lsl	R0			;
+;	rol	R1			;
 
-	clr	Reg1			; Power
-	lds	Reg0,Ch1_Power		;
-	lds	Reg2,Ch2_Power		; 
-	add	Reg0,Reg2			;
-	adc	Reg1,Zero			;
-	lds	Reg2,Ch3_Power		; 
-	add	Reg0,Reg2			;
-	adc	Reg1,Zero			;
-	lds	Reg2,Ch4_Power		; 
-	add	Reg0,Reg2			;
-	adc	Reg1,Zero			;
-	cpse	Reg1,Zero			;
-	ser	Reg0			;
-	sts	M_PowerDiv6,Reg0		;
+	ldi	Reg0,IdlePower		; Add Idle Power
+	add	Reg6,Reg0			;
+
+	sts	M_PowerDiv6,Reg6		; R1= Total power x6
 	
 ;* ------------------------------------------------------------------------
 ;*  One Minute Counter:
@@ -3853,6 +3897,7 @@ SetStatus:
 	sts	StatusByte,Reg2			;
 
 	call	CalculateDIM
+	call	CalculateAdjustments
 	call	CalculatePWM
 
 ;* ------------------------------------------------------------------------
@@ -7212,8 +7257,7 @@ No_Mode_M7:
 ;* ------------------------------------------------------------------------
 
 	ret
-
-
+	
 ;* ------------------------------------------------------------------------
 ;*  End of Modes
 ;* ------------------------------------------------------------------------
@@ -7436,6 +7480,8 @@ END_TWChangeOver:
 	lds	Reg1,DIM_Ch2_Filt_H		; Get filtered DMX color value
 	lds	Reg0,DIM_Ch2_Filt_L
 	call	InterpolateColor
+
+
 	
 	call	Mul_16x16
 	sts	Ch4_DimH,Reg3
@@ -7446,8 +7492,8 @@ END_TWChangeOver:
 ;* ------------------------------------------------------------------------
 ;*  Function  :Interpolate16
 ;*  Purpose   :Interpolate 16 bit value in 8 bit input table and get 16bit result
-;*  Arguments :tmp1:tmp0= Input
-;*  Uses      :tmp2, tmp3, Reg4, R1:R0, zh:zl
+;*  Arguments :Reg1:Reg0= Input
+;*  Uses      :Reg2, Reg3, Reg4, R1:R0, zh:zl
 ;*  Returns   :Reg1:0= Output
 ;* ------------------------------------------------------------------------
 
@@ -7521,36 +7567,14 @@ PositiveSlope:
 	ret
 
 ;* ------------------------------------------------------------------------
-;*  Function  :Calculate_PWM
-;*  Purpose   :Set DACs & Calculate PWM Compare Values
+;*  Function  :CalculateAdjustments
+;*  Purpose   :
 ;*  Arguments :-
 ;*  Uses      :Reg0, Reg1, Reg2, Reg3, R0, R1
 ;*  Returns   :-
 ;* ------------------------------------------------------------------------
 
-CalculatePWM:
-	sbr	F_PWMLock,(1<<PWMLock)		; Set Flag: PWMLock
-
-;* ------------------------------------------------------------------------
-;*  Parallel Mode:
-;* ------------------------------------------------------------------------
-
-	sbrs	F_Parallel,Parallel
-	rjmp	CalculatePWM_
-
-	lds	Reg1,Ch2_DimH		; Get Ch2 Filter Output,
-	lds	Reg0,Ch2_DimL		;
-	sts	Ch3_DimH,Reg1		; and copy to Ch3
-	sts	Ch3_DimL,Reg0		; 
-	sts	Ch4_DimH,Reg1		; & to Ch4
-	sts	Ch4_DimL,Reg0		; 
-
-	lds	Reg1,Ch1_DimH		; Get Ch1 Filter Output,
-	lds	Reg0,Ch1_DimL		;
-	sts	Ch2_DimH,Reg1		; and copy to Ch2
-	sts	Ch2_DimL,Reg0		; 
-
-CalculatePWM_:
+CalculateAdjustments:
 
 ;* ------------------------------------------------------------------------
 ;*  Temperature Derating:
@@ -7604,7 +7628,7 @@ Ch4_TempDerating:
 End_TemperatureDerating:
 
 ;* ------------------------------------------------------------------------
-;*  Temperature Correction:
+;*  Temperature Color Correction:
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -7642,9 +7666,9 @@ TempCorrection:
 	subi	Reg0,25			; Calculate Tntc-25deg
 	brcc	TempOk			; Ignore if under 25deg
 	clr	Reg0			;
-TempOk:					; Reg0= Estimated LED Junction Temperature rise above 25degC
+TempOk:					; Reg0= Temperature rise above 25degC
 	sbrc	Reg0,7			; Check for Temperature rise >127 degC
-	ldi	Reg0,0x7F			; Max Temperature rise is 127 degC
+	ldi	Reg0,0x7F			; Max Temperature rise is 127 degC			
 	sts	Trise,Reg0			;
 	
 ;* ------------------------------------------------------------------------
@@ -8094,491 +8118,49 @@ CalculateGain:
 	ser	Reg2			;
 	sts	Ch4_PwmH,Reg2		;
 	sts	Ch4_PwmL,Reg1		;
+
 End_Clipping:
 End_TempCorrection:
+	ret
 
+;* ------------------------------------------------------------------------
+;*  Function  :Calculate_PWM
+;*  Purpose   :Set DACs & Calculate PWM Compare Values
+;*  Arguments :Master_DimH/L, Ch1_DimH/L, Ch2_DimH/L, Ch3_DimH/L, Ch4_DimH/L
+;*  Uses      :Reg0, Reg1, Reg2, Reg3, R0, R1
+;*  Returns   :-
+;* ------------------------------------------------------------------------
+
+CalculatePWM:
 ;* ------------------------------------------------------------------------
 ;*  Parallel Mode:
 ;* ------------------------------------------------------------------------
 
-	sbrs	F_Parallel,Parallel
-	rjmp	Channel1SetDAC
+	sbrs	F_Parallel,Parallel		; Input Channel1 controls Output Channels 1&2
+	rjmp	End_Parallel1		; Input Channel2 controls Output Channels 3&4
+
+	lds	Reg1,Ch2_DimH		;
+	lds	Reg0,Ch2_DimL		; 
+	sts	Ch3_DimH,Reg1		;
+	sts	Ch3_DimH,Reg0		;
+
+	lds	Reg1,Ch2_PwmH		;
+	lds	Reg0,Ch2_PwmL		;
+	sts	Ch3_PwmH,Reg1		;
+	sts	Ch3_PwmL,Reg0		;
+	sts	Ch4_PwmH,Reg1		;
+	sts	Ch4_PwmL,Reg0		;
 
 	lds	Reg1,Ch1_PwmH		;
 	lds	Reg0,Ch1_PwmL		;
 	sts	Ch2_PwmH,Reg1		;
 	sts	Ch2_PwmL,Reg0		;
-
-	lds	Reg1,Ch3_PwmH		;
-	lds	Reg0,Ch3_PwmL		;
-	sts	Ch4_PwmH,Reg1		;
-	sts	Ch4_PwmL,Reg0		;
-
-;* ------------------------------------------------------------------------
-;*  Channel1 Set DAC:
-;* ------------------------------------------------------------------------
-
-Channel1SetDAC:
-	lds	Reg2,Ch1_DimH		; Get DIM value
-	lds	Reg1,Ch1_DimL		; 
-
-	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
-	lds	Reg2,Master_DimH		;
-	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg1,Master_DimL		;
-
-	lds	Reg0,ModeFlagsL
-	sbrs	F_IdentifyActive,IdentifyActive
-	sbrs	Reg0,ModeChangeOver
-	rjmp	Ch1_SetDAC
-			
-	lds	Reg2,XO_DacH
-	lds	Reg1,XO_DacL
-
-Ch1_SetDAC:
-	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
-	rcall	Mul_8x16			;
-
-	ldi	Reg0,DacMinimumHF		; Get min DAC Setting for HF Switching
-	cp	Reg2,Reg0			; Clip to Minimum value
-	brcc	Ch1_SetDAC_			;
-	mov	Reg2,Reg0			; Reg2:Reg1= DAC Setting
-	clr	Reg1			;
-
-Ch1_SetDAC_:
-#ifdef MeasureTWTable
-	ser	Reg2
-	ser	Reg1
-#endif
-	sts	Ch1_DACH,Reg2
-	sts	Ch1_DACL,Reg1
-	sbrs	F_NoDAC,NoDAC
-	rcall	Set_DAC1			; Write data to DAC
-
-;* ------------------------------------------------------------------------
-;*  Channel1 Set EnableMF/EnableLF Flags:
-;* ------------------------------------------------------------------------
-
-	cpi	Reg2,DACimmediate		; DAC HighByte already in Reg2
-	in	Reg0,CPU_SREG		;
-	bst	Reg0,CPU_C_bp		;
-	bld	F_EnableHFim1,EnableHFim1	;
-
-	sbrc	F_BlockMF,BlockMF
-	rjmp	End_Ch1_SetFreqFlags
-
-	ldi	Reg0,DacMinimumMF		;
-	cp	Reg0,Reg2			; DAC HighByte already in Reg2
-	in	Reg0,CPU_SREG		;
-	bst	Reg0,CPU_C_bp		;
-	bld	F_EnableMF1,EnableMF1		;
-
-	sbrc	F_BlockLF,BlockLF
-	rjmp	End_Ch1_SetFreqFlags
-
-	ldi	Reg0,DacMinimumLF		;
-	cp	Reg0,Reg2			; 
-	in	Reg0,CPU_SREG		;
-	bst	Reg0,CPU_C_bp		;
-	bld	F_EnableLF1,EnableLF1		;
-End_Ch1_SetFreqFlags:
-
-;* ------------------------------------------------------------------------
-;*  Channel1 Set LFMF/MFHF Compensation:
-;* ------------------------------------------------------------------------
-
-	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
-	ldi	zl,low(2*LFMFHF_Table)		;
-
-	sbrc	F_NoDAC,NoDAC
-	ser	Reg2
-	
-	subi	Reg2,50			; Table starts at DAC=50
-	brcs	Ch1_DacLow			; DAC HighByte already in Reg2
-
-	add	zl,Reg2			; 2 values per DAC setting
-	adc	zh,Zero			;
-	add	zl,Reg2			;
-	adc	zh,Zero			;
-
-	lpm	Reg4,z+
-	lpm	Reg6,z+
-	lpm	Reg3,z+
-	lpm	Reg5,z
-
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
-	sts	Ch1_LFMFCompFactorH,Reg4
-	sts	Ch1_LFMFCompFactorL,Reg3
-
-	mov	Reg4,Reg6
-	mov	Reg3,Reg5
-
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
-	sts	Ch1_MFHFCompFactorH,Reg4
-	sts	Ch1_MFHFCompFactorL,Reg3
-
-	rjmp	Ch1_EndSetComp
-
-Ch1_DacLow:
-	lpm	Reg5,z+
-	lpm	Reg4,z
-	sts	Ch1_LFMFCompFactorH,Reg5
-	sts	Ch1_LFMFCompFactorL,Zero
-
-	sts	Ch1_MFHFCompFactorH,Reg4
-	sts	Ch1_MFHFCompFactorL,Zero
-Ch1_EndSetComp:
-
-;* ------------------------------------------------------------------------
-;*  Channel2 Set DAC:
-;* ------------------------------------------------------------------------
-
-Channel2SetDAC:
-	lds	Reg2,Ch2_DimH		; Get PWM value
-	lds	Reg1,Ch2_DimL		; 
-
-	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
-	lds	Reg2,Master_DimH		;
-	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg1,Master_DimL		;
-
-	lds	Reg0,ModeFlagsL
-	sbrs	F_IdentifyActive,IdentifyActive
-	sbrs	Reg0,ModeChangeOver
-	rjmp	Ch2_SetDAC
-			
-	lds	Reg2,XO_DacH
-	lds	Reg1,XO_DacL
-
-Ch2_SetDAC:
-	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
-	rcall	Mul_8x16			;
-
-	ldi	Reg0,DacMinimumHF		; Get min DAC Setting for HF Switching
-	cp	Reg2,Reg0			; Clip to Minimum value
-	brcc	Ch2_SetDAC_			;
-	mov	Reg2,Reg0			; Reg2:Reg1= DAC Setting
-	clr	Reg1			;
-
-Ch2_SetDAC_:
-#ifdef MeasureTWTable
-	ser	Reg2
-	ser	Reg1
-#endif
-	sts	Ch2_DACH,Reg2
-	sts	Ch2_DACL,Reg1
-	sbrs	F_NoDAC,NoDAC
-	rcall	Set_DAC2			; Write data to DAC
-
-;* ------------------------------------------------------------------------
-;*  Channel2 Set EnableMF/EnableLF Flags:
-;* ------------------------------------------------------------------------
-
-	cpi	Reg2,DACimmediate		; DAC HighByte already in Reg2
-	in	Reg0,CPU_SREG		;
-	bst	Reg0,CPU_C_bp		;
-	bld	F_EnableHFim2,EnableHFim2	;
-
-	sbrc	F_BlockMF,BlockMF
-	rjmp	End_Ch2_SetFreqFlags
-
-	ldi	Reg0,DacMinimumMF		;
-	cp	Reg0,Reg2			; DAC HighByte already in Reg2
-	in	Reg0,CPU_SREG		;
-	bst	Reg0,CPU_C_bp		;
-	bld	F_EnableMF2,EnableMF2		;
-
-	sbrc	F_BlockLF,BlockLF
-	rjmp	End_Ch2_SetFreqFlags
-
-	ldi	Reg0,DacMinimumLF		;
-	cp	Reg0,Reg2			; 
-	in	Reg0,CPU_SREG		;
-	bst	Reg0,CPU_C_bp		;
-	bld	F_EnableLF2,EnableLF2		;
-End_Ch2_SetFreqFlags:
-
-;* ------------------------------------------------------------------------
-;*  Channel2 Set LFMF/MFHF Compensation:
-;* ------------------------------------------------------------------------
-
-	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
-	ldi	zl,low(2*LFMFHF_Table)		;
-
-	sbrc	F_NoDAC,NoDAC
-	ser	Reg2
-		
-	subi	Reg2,50			; Table starts at DAC=50
-	brcs	Ch2_DacLow			; DAC HighByte already in Reg2
-
-	add	zl,Reg2			; 2 values per DAC setting
-	adc	zh,Zero			;
-	add	zl,Reg2			;
-	adc	zh,Zero			;
-
-	lpm	Reg4,z+
-	lpm	Reg6,z+
-	lpm	Reg3,z+
-	lpm	Reg5,z
-
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
-	sts	Ch2_LFMFCompFactorH,Reg4
-	sts	Ch2_LFMFCompFactorL,Reg3
-
-	mov	Reg4,Reg6
-	mov	Reg3,Reg5
-
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
-	sts	Ch2_MFHFCompFactorH,Reg4
-	sts	Ch2_MFHFCompFactorL,Reg3
-
-	rjmp	Ch2_EndSetComp
-
-Ch2_DacLow:
-	lpm	Reg5,z+
-	lpm	Reg4,z
-	sts	Ch2_LFMFCompFactorH,Reg5
-	sts	Ch2_LFMFCompFactorL,Zero
-
-	sts	Ch2_MFHFCompFactorH,Reg4
-	sts	Ch2_MFHFCompFactorL,Zero
-Ch2_EndSetComp:
-
-;* ------------------------------------------------------------------------
-;*  Channel3 Set DAC:
-;* ------------------------------------------------------------------------
-
-Channel3SetDAC:
-	lds	Reg2,Ch3_DimH		; Get PWM value
-	lds	Reg1,Ch3_DimL		; 
-
-	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
-	lds	Reg2,Master_DimH		;
-	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg1,Master_DimL		;
-
-	lds	Reg0,ModeFlagsL
-	sbrs	F_IdentifyActive,IdentifyActive
-	sbrs	Reg0,ModeChangeOver
-	rjmp	Ch3_SetDAC
-			
-	lds	Reg2,XO_DacH
-	lds	Reg1,XO_DacL
-
-Ch3_SetDAC:
-	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
-	rcall	Mul_8x16			;
-
-	ldi	Reg0,DacMinimumHF		; Get min DAC Setting for HF Switching
-	cp	Reg2,Reg0			; Clip to Minimum value
-	brcc	Ch3_SetDAC_			;
-	mov	Reg2,Reg0			; Reg2:Reg1= DAC Setting
-	clr	Reg1			;
-
-Ch3_SetDAC_:
-#ifdef MeasureTWTable
-	ser	Reg2
-	ser	Reg1
-#endif
-	sts	DACB_CH1DATA,Reg1		; Write data to DAC
-	sts	DACB_CH1DATA+1,Reg2		;
-	sts	Ch3_DACH,Reg2
-	sts	Ch3_DACL,Reg1
-
-;* ------------------------------------------------------------------------
-;*  Channel3 Set EnableMF/EnableLF Flags:
-;* ------------------------------------------------------------------------
-
-	cpi	Reg2,DACimmediate		; DAC HighByte already in Reg2
-	in	Reg0,CPU_SREG		;
-	bst	Reg0,CPU_C_bp		;
-	bld	F_EnableHFim3,EnableHFim3	;
-
-	sbrc	F_BlockMF,BlockMF
-	rjmp	End_Ch3_SetFreqFlags
-
-	ldi	Reg0,DacMinimumMF		;
-	cp	Reg0,Reg2			; DAC HighByte already in Reg2
-	in	Reg0,CPU_SREG		;
-	bst	Reg0,CPU_C_bp		;
-	bld	F_EnableMF3,EnableMF3		;
-
-	sbrc	F_BlockLF,BlockLF
-	rjmp	End_Ch3_SetFreqFlags
-
-	ldi	Reg0,DacMinimumLF		;
-	cp	Reg0,Reg2			; 
-	in	Reg0,CPU_SREG		;
-	bst	Reg0,CPU_C_bp		;
-	bld	F_EnableLF3,EnableLF3		;
-End_Ch3_SetFreqFlags:
-
-;* ------------------------------------------------------------------------
-;*  Channel3 Set LFMF/MFHF Compensation:
-;* ------------------------------------------------------------------------
-
-	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
-	ldi	zl,low(2*LFMFHF_Table)		;
-
-	sbrc	F_NoDAC,NoDAC
-	ser	Reg2
-
-	subi	Reg2,50			; Table starts at DAC=50
-	brcs	Ch3_DacLow			; DAC HighByte already in Reg2
-
-	add	zl,Reg2			; 2 values per DAC setting
-	adc	zh,Zero			;
-	add	zl,Reg2			;
-	adc	zh,Zero			;
-
-	lpm	Reg4,z+
-	lpm	Reg6,z+
-	lpm	Reg3,z+
-	lpm	Reg5,z
-
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
-	sts	Ch3_LFMFCompFactorH,Reg4
-	sts	Ch3_LFMFCompFactorL,Reg3
-
-	mov	Reg4,Reg6
-	mov	Reg3,Reg5
-
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
-	sts	Ch3_MFHFCompFactorH,Reg4
-	sts	Ch3_MFHFCompFactorL,Reg3
-
-	rjmp	Ch3_EndSetComp
-
-Ch3_DacLow:
-	lpm	Reg5,z+
-	lpm	Reg4,z
-	sts	Ch3_LFMFCompFactorH,Reg5
-	sts	Ch3_LFMFCompFactorL,Zero
-
-	sts	Ch3_MFHFCompFactorH,Reg4
-	sts	Ch3_MFHFCompFactorL,Zero
-Ch3_EndSetComp:
-
-;* ------------------------------------------------------------------------
-;*  Channel4 Set DAC:
-;* ------------------------------------------------------------------------
-
-Channel4SetDAC:
-	lds	Reg2,Ch4_DimH		; Get PWM value
-	lds	Reg1,Ch4_DimL		; 
-
-	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
-	lds	Reg2,Master_DimH		;
-	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg1,Master_DimL		;
-
-	lds	Reg0,ModeFlagsL
-	sbrs	F_IdentifyActive,IdentifyActive
-	sbrs	Reg0,ModeChangeOver
-	rjmp	Ch4_SetDAC
-			
-	lds	Reg2,XO_DacH
-	lds	Reg1,XO_DacL
-
-Ch4_SetDAC:
-	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
-	rcall	Mul_8x16			;
-
-	ldi	Reg0,DacMinimumHF		; Get min DAC Setting for HF Switching
-	cp	Reg2,Reg0			; Clip to Minimum value
-	brcc	Ch4_SetDAC_			;
-	mov	Reg2,Reg0			; Reg2:Reg1= DAC Setting
-	clr	Reg1			;
-
-Ch4_SetDAC_:
-#ifdef MeasureTWTable
-	ser	Reg2
-	ser	Reg1
-#endif
-	sts	DACB_CH0DATA,Reg1		; Write data to DAC
-	sts	DACB_CH0DATA+1,Reg2		;
-	sts	Ch4_DACH,Reg2
-	sts	Ch4_DACL,Reg1
-
-;* ------------------------------------------------------------------------
-;*  Channel4 Set EnableMF/EnableLF Flags:
-;* ------------------------------------------------------------------------
-
-	cpi	Reg2,DACimmediate		; DAC HighByte already in Reg2
-	in	Reg0,CPU_SREG		;
-	bst	Reg0,CPU_C_bp		;
-	bld	F_EnableHFim4,EnableHFim4	;
-
-	sbrc	F_BlockMF,BlockMF
-	rjmp	End_Ch4_SetFreqFlags
-
-	ldi	Reg0,DacMinimumMF		;
-	cp	Reg0,Reg2			; DAC HighByte already in Reg2
-	in	Reg0,CPU_SREG		;
-	bst	Reg0,CPU_C_bp		;
-	bld	F_EnableMF4,EnableMF4		;
-
-	sbrc	F_BlockLF,BlockLF
-	rjmp	End_Ch4_SetFreqFlags
-
-	ldi	Reg0,DacMinimumLF		;
-	cp	Reg0,Reg2			; 
-	in	Reg0,CPU_SREG		;
-	bst	Reg0,CPU_C_bp		;
-	bld	F_EnableLF4,EnableLF4		;
-End_Ch4_SetFreqFlags:
-
-;* ------------------------------------------------------------------------
-;*  Channel4 Set LFMF/MFHF Compensation:
-;* ------------------------------------------------------------------------
-
-	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
-	ldi	zl,low(2*LFMFHF_Table)		;
-
-	sbrc	F_NoDAC,NoDAC
-	ser	Reg2
-
-	subi	Reg2,50			; Table starts at DAC=50
-	brcs	Ch4_DacLow			; DAC HighByte already in Reg2
-
-	add	zl,Reg2			; 2 values per DAC setting
-	adc	zh,Zero			;
-	add	zl,Reg2			;
-	adc	zh,Zero			;
-
-	lpm	Reg4,z+
-	lpm	Reg6,z+
-	lpm	Reg3,z+
-	lpm	Reg5,z
-
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
-	sts	Ch4_LFMFCompFactorH,Reg4
-	sts	Ch4_LFMFCompFactorL,Reg3
-
-	mov	Reg4,Reg6
-	mov	Reg3,Reg5
-
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
-	sts	Ch4_MFHFCompFactorH,Reg4
-	sts	Ch4_MFHFCompFactorL,Reg3
-
-	rjmp	Ch4_EndSetComp
-
-Ch4_DacLow:
-	lpm	Reg5,z+
-	lpm	Reg4,z
-	sts	Ch4_LFMFCompFactorH,Reg5
-	sts	Ch4_LFMFCompFactorL,Zero
-
-	sts	Ch4_MFHFCompFactorH,Reg4
-	sts	Ch4_MFHFCompFactorL,Zero
-Ch4_EndSetComp:
+End_Parallel1:
 
 ;* ------------------------------------------------------------------------
 ;*  Power Limiter:
 ;* ------------------------------------------------------------------------
 
-PowerLimiter:
 	lds	Reg0,Ch1_DACH
 	lds	Reg1,VfMaxCh1
 	mul	Reg0,Reg1
@@ -8687,99 +8269,180 @@ MaxPowerOk:
 	sts	Ch4_PwmL,Reg1
 
 ;* ------------------------------------------------------------------------
-;*  Calculate Ch1 PWM Period:
+;*  Calculate Ch1:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg2,Ch1_PwmH
-	lds	Reg1,Ch1_PwmL
+;* ------------------------------------------------------------------------
+;*  Channel1 Set DAC:
+;* ------------------------------------------------------------------------
+
+Channel1SetDAC:
+	lds	Reg2,Ch1_DimH		; Get DIM value
+	lds	Reg1,Ch1_DimL		; 
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
 	lds	Reg2,Master_DimH		;
 	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg1,Master_DimL		;
 
-	ldi	Reg0,INT((PWM_LowFrequency1+499)/500)
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg0,INT((PWM_MinFrequency1+499)/500)
+	lds	Reg0,ModeFlagsL
+	sbrs	F_IdentifyActive,IdentifyActive
+	sbrs	Reg0,ModeChangeOver
+	rjmp	Ch1_SetDAC
 
-	cp	Reg2,Reg0
-	brcs	Ch1_DIMlevel1
+	lds	Reg2,XO_DacH
+	lds	Reg1,XO_DacL
 
-Ch1_DIMlevel2:
-	mov	Reg4,Reg2
-	mov	Reg3,Reg1
+Ch1_SetDAC:
+	lds	Reg0,MaxCurrent
+	subi	Reg0,DacMinimumHF
+	rcall	Mul_8x16
+	subi	Reg2,(256-DacMinimumHF)
 
-	clr	Reg5
-	lsr	Reg4
-	ror	Reg3
-	lsr	Reg4
-	ror	Reg3
+Ch1_SetDAC_:
+#ifdef MeasureTWTable
+	ser	Reg2
+	ser	Reg1
+#endif
+	sts	Ch1_DACH,Reg2
+	sts	Ch1_DACL,Reg1
+	rcall	Set_DAC1			; Write data to DAC1
+	
+;* ------------------------------------------------------------------------
+;*  Channel1 Set EnableMF/EnableLF Flags:
+;* ------------------------------------------------------------------------
 
-	ldi	Reg2,0xFA
-	clr	Reg1
-	clr	Reg0
-	rcall	Div_24_24			; Reg1:Reg0= PWM Period
+	sbr	F_PWMLock,(1<<PWMLock)		; Set Flag: PWMLock
 
-	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Set PWM Period for High Frequency
-	cp	Reg0,Zero
-	cpc	Reg1,Reg2
-	brcc	Ch1_SetPeriod
+	cpi	Reg2,DACimmediate		; DAC HighByte already in Reg2
+	in	Reg0,CPU_SREG		;
+	bst	Reg0,CPU_C_bp		;
+	bld	F_EnableHFim1,EnableHFim1	;
 
-	mov	Reg1,Reg2
-	clr	Reg0
+	sbrc	F_BlockMF,BlockMF
+	rjmp	End_Ch1_SetFreqFlags
 
-	rjmp	Ch1_SetPeriod
+	ldi	Reg0,DacMinimumMF		;
+	cp	Reg0,Reg2			; DAC HighByte already in Reg2
+	in	Reg0,CPU_SREG		;
+	bst	Reg0,CPU_C_bp		;
+	bld	F_EnableMF1,EnableMF1		;
 
-Ch1_DIMlevel1:
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency1)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency1));
+	sbrc	F_BlockLF,BlockLF
+	rjmp	End_Ch1_SetFreqFlags
 
-	sbrs	F_NoDAC,NoDAC
-	rjmp	Ch1_SetPeriod
-
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency1)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency1));
-
-Ch1_SetPeriod:
-	andi	Reg0,~0x03			;
-	sts	Ch1_PerH,Reg1		;
-	sts	Ch1_PerL,Reg0		;
-
-	sbrc	F_Parallel,Parallel
-	sts	Ch2_PerH,Reg1		;
-	sbrc	F_Parallel,Parallel
-	sts	Ch2_PerL,Reg0		;
+	ldi	Reg0,DacMinimumLF		;
+	cp	Reg0,Reg2			; 
+	in	Reg0,CPU_SREG		;
+	bst	Reg0,CPU_C_bp		;
+	bld	F_EnableLF1,EnableLF1		;
+End_Ch1_SetFreqFlags:
 
 ;* ------------------------------------------------------------------------
-;*  Channel1 Calculate PWM Compare Values:
+;*  Channel1 Set LFMF/MFHF Compensation:
+;* ------------------------------------------------------------------------
+
+	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
+	ldi	zl,low(2*LFMFHF_Table)		;
+		
+	subi	Reg2,50			; Table starts at DAC=50
+	brcs	Ch1_DacLow			; DAC HighByte already in Reg2
+
+	add	zl,Reg2			; 2 values per DAC setting
+	adc	zh,Zero			;
+	add	zl,Reg2			;
+	adc	zh,Zero			;
+
+	lpm	Reg4,z+
+	lpm	Reg6,z+
+	lpm	Reg3,z+
+	lpm	Reg5,z
+
+	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	sts	Ch1_LFMFCompFactorH,Reg4
+	sts	Ch1_LFMFCompFactorL,Reg3
+
+	mov	Reg4,Reg6
+	mov	Reg3,Reg5
+
+	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	sts	Ch1_MFHFCompFactorH,Reg4
+	sts	Ch1_MFHFCompFactorL,Reg3
+
+	rjmp	Ch1_EndSetComp
+
+Ch1_DacLow:
+	lpm	Reg5,z+
+	lpm	Reg4,z
+	sts	Ch1_LFMFCompFactorH,Reg5
+	sts	Ch1_LFMFCompFactorL,Zero
+
+	sts	Ch1_MFHFCompFactorH,Reg4
+	sts	Ch1_MFHFCompFactorL,Zero
+Ch1_EndSetComp:
+
+;* ------------------------------------------------------------------------
+;*  Calculate Ch1 PWM Period:
 ;* ------------------------------------------------------------------------
 
 Ch1_CalculatePWM:
 	lds	Reg3,Ch1_PwmH
 	lds	Reg2,Ch1_PwmL
 
-	sbrs	F_NoDAC,NoDAC
-	rjmp	Ch1_DACon			;
+	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
+	lds	Reg3,Master_DimH		;
+	sbrc	F_TunableMode,TunableMode	;
+	lds	Reg2,Master_DimL		;
 
-Ch1_DACoff:					;
-	lds	Reg5,Ch1_DACH		;
-	lds	Reg4,Ch1_DACL		;
-	ldi	Reg1,4
-	clr	Reg0
-	sub	Reg0,Reg2
-	sbc	Reg1,Reg3
-	brcc	Ch1_DACoff_
-	clr	Reg1
-	clr	Reg0
-Ch1_DACoff_:
-	lsl	Reg0
-	rol	Reg1
-	lsl	Reg0
-	rol	Reg1
-	add	Reg4,Reg0
-	adc	Reg5,Reg1
-	rcall	Mul_16x16			;
-Ch1_DACon:
+	ldi	Reg1,0x1F			; Calculate Slope
+	ldi	Reg0,0xFF			;
+	sub	Reg0,Reg2			;
+	sbc	Reg1,Reg3			;
+	brcc	Ch1_PeriodOk1		;
+	clr	Reg1			;
+	clr	Reg0			;
+Ch1_PeriodOk1:				;
+	lsl	Reg0			;
+	rol	Reg1			;
+	lsl	Reg0			;
+	rol	Reg1			;
+	lsl	Reg0			;
+	rol	Reg1			;
+
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_LowFrequency)); Get PWM Period for Low Frequency
+	cpi	Reg0,low(INT(PWM_ClockHiRes/PWM_LowFrequency))
+	cpc	Reg1,Reg2
+	brcs	Ch1_PeriodOk2
+
+	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_LowFrequency))
+	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_LowFrequency))
+	rjmp	Ch1_SetPeriod
+
+Ch1_PeriodOk2:
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Get PWM Period for High Frequency
+	cpi	Reg0,low(INT(PWM_ClockHiRes/PWM_HighFrequency))
+	cpc	Reg1,Reg2
+	brcc	Ch1_SetPeriod
+
+	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_HighFrequency))
+	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_HighFrequency))
+
+Ch1_SetPeriod:
+	sts	Ch1_PerH,Reg1		;
+	sts	Ch1_PerL,Reg0		;
+	
+;* ------------------------------------------------------------------------
+;*  Channel1 Calculate PWM Compare Values:
+;* ------------------------------------------------------------------------
+
+	ldi	zh,high(Ch1_PWM_Table)
+	ldi	zl,low(Ch1_PWM_Table)
+
+	lds	yh,Tmp_yh
+	lds	yl,Tmp_yl
+
+	lds	Reg3,Ch1_PwmH
+	lds	Reg2,Ch1_PwmL
 
 	lds	Reg0,Ch1_CC			; Get CompareChannel Register
 
@@ -8788,73 +8451,95 @@ Ch1_DACon:
 	brne	Ch1_PWMOn
 
 Ch1_PWMOff:
-	andi	Reg0,~(Ch1_CC_bm|Ch1EN_CC_bm)	; Disable PWM Output Compare
-	sts	Ch1_CC,Reg0			; Save CompareChannel Register
+	cbr	Reg0,(1<<Ch1_CC_bp)		; Disable PWM Output Compare
+
+	sts	PIN_PWM1En_SET,Zero		; For Fast Interrupt
+	ldi	Reg1,(1<<PIN_PWM1_EN)		;
+	sts	PIN_PWM1En_Clr,Reg1		;
 
 	ldi	Reg1,(1<<PIN_PWM1)		; Pin PWM high
-	sts	PortSET_PWM1,Reg1		;
-
-	ldi	Reg1,(1<<PIN_PWM1_EN)		; Pin PWM_EN low (Pin is Inverted)
-	sts	PortSET_PWM1_EN,Reg1		;
+	sts	PortCLR_PWM1,Reg1		; (inverted)
 
 	rjmp	Ch1_SetPWM
 	
 Ch1_PWMOn:
-	ori	Reg0,Ch1_CC_bm|Ch1EN_CC_bm	; Enable PWM Output Compare
+	sbr	Reg0,(1<<Ch1_CC_bp)		; Enable PWM Output Compare
 
-	ldi	Reg1,(1<<PIN_PWM1_EN)		; Pin PWM_EN high (Pin is Inverted)
-	sts	PortCLR_PWM1_EN,Reg1		;
+	ldi	Reg1,(1<<PIN_PWM1_EN)		; For Fast Interrupt
+	sts	PIN_PWM1En_SET,Reg1		;
+	mov	Reg4,Reg1			;
 
 	ldi	Reg1,0xC0
 	cp	Reg1,Reg3
 	brcc	Ch1_PWMOn_
-	andi	Reg0,~Ch1EN_CC_bm		; Disable PWM Output Compare
+
+	clr	Reg4
 
 Ch1_PWMOn_:
+	sts	PIN_PWM1En_Clr,Reg4		;
+
 	cp	Reg2,FF
 	cpc	Reg3,FF
-	brne	Ch1_PWM
+	brne	Ch1_SetPWM
 
 Ch1_PWMMax:
-	andi	Reg0,~(Ch1_CC_bm|Ch1EN_CC_bm)	; Disable PWM Output Compare
+	cbr	Reg0,(1<<Ch1_CC_bp)		; Disable PWM Output Compare
 
 	ldi	Reg1,(1<<PIN_PWM1)		; Pin PWM low
-	sts	PortCLR_PWM1,Reg1		;
-	
-Ch1_PWM:
-	sts	Ch1_CC,Reg0			; Save CompareChannel Register
-
-	lds	Reg5,Ch1_PerH		; Get PWM Period
-	lds	Reg4,Ch1_PerL		;
-	rcall	Mul_16x16			; Adjust PWM to Period
+	sts	PortSET_PWM1,Reg1		; (inverted)
 
 Ch1_SetPWM:
-	ldi	Reg0,4
-	mov	Reg8,Reg0
+	sts	Ch1_CC,Reg0			; Save CompareChannel Register
 
-	sbrc	F_BlockMF,BlockMF
-	rjmp	Ch1_SetPWMHF
-	sbrc	F_BlockLF,BlockLF
+	sts	Ch1_CCH,Reg3		; Save PWM
+	sts	Ch1_CCL,Reg2		;
+
+	ldi	Reg0,16			; Calculate 16 random values
+	mov	Reg9,Reg0
+
+Ch1_RandomLoop:
+	lds	Reg5,Ch1_PerH		; Get PWM Period
+	lds	Reg4,Ch1_PerL		;
+
+	ldi	Reg0,0x90
+	cp	Reg3,Reg0
+	brcc	Ch1_NoRandom
+	ld	Reg1,y+			; Subtract Random from Period
+	ld	Reg0,y+			;
+	sub	Reg4,Reg0			;
+	sbc	Reg5,Reg1			;
+Ch1_NoRandom:
+	ldi	Reg0,~0x03			;
+	and	Reg4,Reg0			;
+	st	z+,Reg4			; Save randomised PWM Period
+	st	z+,Reg5			;
+
+	ser	Reg1			; Enable 1250ns sooner
+	ldi	Reg0,(256-160)		; 
+	add	Reg0,Reg4			;
+	adc	Reg1,Reg5			;
+	st	z+,Reg0			; Save EN_PWM
+	st	z+,Reg1			;
+
+	rcall	Mul_16x16			; Adjust PWM to Period
+
+	sbrs	F_BlockLF,BlockLF
+	rjmp	Ch1_SetPWMLF
+
+	st	z+,Reg2			; Set PWM LowFreq
+	st	z+,Reg3			;
+
+	sbrs	F_BlockMF,BlockMF
 	rjmp	Ch1_SetPWMMF
 
+	st	z+,Reg2			; Set PWM MidFreq
+	st	z+,Reg3			;
+
+	rjmp	Ch1_SetPWMHF
+
 Ch1_SetPWMLF:
-	lds	Reg7,Ch1_PerH		; Get PWM Period
-	lds	Reg6,Ch1_PerL		;
-	sub	Reg6,Reg2
-	sbc	Reg7,Reg3
-
-	cp	Reg6,Reg8
-	cpc	Reg7,Zero
-	brcc	Ch1_SetPWMLF_
-	mov	Reg6,Reg8
-Ch1_SetPWMLF_:
-	sts	Ch1_PWMLH,Reg7		; Set PWM LowFreq
-	sts	Ch1_PWMLL,Reg6		;
-
-	sbrc	F_Parallel,Parallel
-	sts	Ch2_PWMLH,Reg7
-	sbrc	F_Parallel,Parallel
-	sts	Ch2_PWMLL,Reg6
+	st	z+,Reg2			; Set PWM LowFreq
+	st	z+,Reg3			;
 
 	lds	Reg5,Ch1_LFMFCompFactorH
 	lds	Reg4,Ch1_LFMFCompFactorL
@@ -8862,23 +8547,8 @@ Ch1_SetPWMLF_:
 	rcall	Mul_16x16
 
 Ch1_SetPWMMF:
-	lds	Reg7,Ch1_PerH		; Get PWM Period
-	lds	Reg6,Ch1_PerL		;
-	sub	Reg6,Reg2
-	sbc	Reg7,Reg3
-
-	cp	Reg6,Reg8
-	cpc	Reg7,Zero
-	brcc	Ch1_SetPWMMF_
-	mov	Reg6,Reg8
-Ch1_SetPWMMF_:
-	sts	Ch1_PWMMH,Reg7		; Set PWM MidFreq
-	sts	Ch1_PWMML,Reg6		;
-
-	sbrc	F_Parallel,Parallel
-	sts	Ch2_PWMMH,Reg7
-	sbrc	F_Parallel,Parallel
-	sts	Ch2_PWMML,Reg6
+	st	z+,Reg2			; Set PWM MidFreq
+	st	z+,Reg3			;
 
 	lds	Reg5,Ch1_MFHFCompFactorH
 	lds	Reg4,Ch1_MFHFCompFactorL
@@ -8886,284 +8556,40 @@ Ch1_SetPWMMF_:
 	rcall	Mul_16x16
 
 Ch1_SetPWMHF:
-	lds	Reg7,Ch1_PerH		; Get PWM Period
-	lds	Reg6,Ch1_PerL		;
-	sub	Reg6,Reg2
-	sbc	Reg7,Reg3
-
-	cp	Reg6,Reg8
-	cpc	Reg7,Zero
-	brcc	Ch1_SetPWMHF_
-	mov	Reg6,Reg8
-Ch1_SetPWMHF_:
-
 	lds	Reg0,Ch1_DACH		; Compensate Risetime
-	sbrc	F_NoDAC,NoDAC		;
-	ser	Reg0			;
 	lds	Reg1,RiseTimeCh1		; Get Risetime in ns
 	com	Reg0			;
 	mul	Reg1,Reg0			;
-	lsr	R1			; 1Cycle=8ns (1/(30Mhz*4)=8.3ns)
+	lsr	R1			; 1Cycle=8ns (1/(32Mhz*4)=7.8ns)
 	lsr	R1			;
 	lsr	R1			;
-	sub	Reg6,R1			;
-	sbc	Reg7,Zero			;
+	add	Reg2,R1			;
+	adc	Reg3,Zero			;
 
-	sts	Ch1_PWMHH,Reg7		; Set PWM HighFreq
-	sts	Ch1_PWMHL,Reg6		;
+	st	z+,Reg2			; Set PWM HighFreq
+	st	z+,Reg3			;
 
-	sbrc	F_Parallel,Parallel
-	sts	Ch2_PWMHH,Reg7
-	sbrc	F_Parallel,Parallel
-	sts	Ch2_PWMHL,Reg6
+	dec	Reg9
+	breq	End_Ch1_CalculatePWM_
+
+	lds	Reg3,Ch1_CCH		; Retrieve PWM
+	lds	Reg2,Ch1_CCL		;
+	rjmp	Ch1_RandomLoop
+End_Ch1_CalculatePWM_:
+
+	cpi	yl,low(RandomTable+48*2)
+	ldi	Reg0,high(RandomTable+48*2)
+	cpc	yh,Reg0
+	brcs	End_Ch1_CalculatePWM
+
+	ldi	yh,high(RandomTable)
+	ldi	yl,low(RandomTable)
 End_Ch1_CalculatePWM:
-
-;* ------------------------------------------------------------------------
-;*  Calculate PWM Compare Values Channel2:
-;* ------------------------------------------------------------------------
-
-	sbrc	F_Parallel,Parallel
-	rjmp	Ch2_End_SetPeriod
-
-	lds	Reg0,NrOutputs
-	cpi	Reg0,2
-	brcc	Ch2_CalculatePWM
-	rjmp	End_Ch2_CalculatePWM
-
-Ch2_CalculatePWM:
-
-;* ------------------------------------------------------------------------
-;*  Calculate Ch2 PWM Period:
-;* ------------------------------------------------------------------------
-
-	lds	Reg2,Ch2_PwmH
-	lds	Reg1,Ch2_PwmL
-
-	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
-	lds	Reg2,Master_DimH		;
-	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg1,Master_DimL		;
-
-	ldi	Reg0,INT((PWM_LowFrequency2+499)/500)
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg0,INT((PWM_MinFrequency2+499)/500)
-
-	cp	Reg2,Reg0
-	brcs	Ch2_DIMlevel1
-
-Ch2_DIMlevel2:
-	mov	Reg4,Reg2
-	mov	Reg3,Reg1
-
-	clr	Reg5
-	lsr	Reg4
-	ror	Reg3
-	lsr	Reg4
-	ror	Reg3
-
-	ldi	Reg2,0xFA
-	clr	Reg1
-	clr	Reg0
-	rcall	Div_24_24			; Reg1:Reg0= PWM Period
-
-	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Set PWM Period for High Frequency
-	cp	Reg0,Zero
-	cpc	Reg1,Reg2
-	brcc	Ch2_SetPeriod
-
-	mov	Reg1,Reg2
-	clr	Reg0
-
-	rjmp	Ch2_SetPeriod
-
-Ch2_DIMlevel1:
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency2)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency2));
-
-	sbrs	F_NoDAC,NoDAC
-	rjmp	Ch2_SetPeriod
-
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency2)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency2));
-
-Ch2_SetPeriod:
-	subi	Reg0,25
-	sbci	Reg1,0
-
-	andi	Reg0,~0x03			;
-	sts	Ch2_PerH,Reg1		;
-	sts	Ch2_PerL,Reg0		;
-Ch2_End_SetPeriod:
-
-;* ------------------------------------------------------------------------
-;*  Channel2 Calculate PWM Compare Values:
-;* ------------------------------------------------------------------------
-
-	lds	Reg3,Ch2_PwmH
-	lds	Reg2,Ch2_PwmL
-
-	sbrs	F_NoDAC,NoDAC
-	rjmp	Ch2_DACon			;
-
-Ch2_DACoff:					;
-	lds	Reg5,Ch2_DACH		;
-	lds	Reg4,Ch2_DACL		;
-	ldi	Reg1,4
-	clr	Reg0
-	sub	Reg0,Reg2
-	sbc	Reg1,Reg3
-	brcc	Ch2_DACoff_
-	clr	Reg1
-	clr	Reg0
-Ch2_DACoff_:
-	lsl	Reg0
-	rol	Reg1
-	lsl	Reg0
-	rol	Reg1
-	add	Reg4,Reg0
-	adc	Reg5,Reg1
-	rcall	Mul_16x16			;
-Ch2_DACon:
-
-	lds	Reg0,Ch2_CC			; Get CompareChannel Register
-
-	cp	Reg2,Zero
-	cpc	Reg3,Zero
-	brne	Ch2_PWMOn
-
-Ch2_PWMOff:
-	andi	Reg0,~Ch2_CC_bm		; Disable PWM Output Compare
-	sts	Ch2_CC,Reg0			; Save CompareChannel Register
-
-	clr	PIN_PWM2En_Set		; For Fast Interrupt
-	ldi	Reg1,(1<<PIN_PWM2_ENa)		;
-	sbrc	F_PCB_V03,PCB_V03		;
-	ldi	Reg1,(1<<PIN_PWM2_ENb)		;
-	sts	PIN_PWM2En_Clr,Reg1		;
-
-	ldi	Reg1,(1<<PIN_PWM2)		; Pin PWM high
-	sts	PortSET_PWM2,Reg1		;
-
-	rjmp	Ch2_SetPWM
 	
-Ch2_PWMOn:
-	ori	Reg0,Ch2_CC_bm		; Enable PWM Output Compare
-
-	ldi	Reg1,(1<<PIN_PWM2_ENa)		; For Fast Interrupt
-	sbrc	F_PCB_V03,PCB_V03		;
-	ldi	Reg1,(1<<PIN_PWM2_ENb)		;
-	mov	PIN_PWM2En_Set,Reg1		;
-	mov	Reg4,Reg1			;
-
-	ldi	Reg1,0xC0
-	cp	Reg1,Reg3
-	brcc	Ch2_PWMOn_
-
-	clr	Reg4
-
-Ch2_PWMOn_:
-	sts	PIN_PWM2En_Clr,Reg4		;
-
-	cp	Reg2,FF
-	cpc	Reg3,FF
-	brne	Ch2_PWM
-
-Ch2_PWMMax:
-	andi	Reg0,~Ch2_CC_bm		; Disable PWM Output Compare
-
-	ldi	Reg1,(1<<PIN_PWM2)		; Pin PWM low
-	sts	PortCLR_PWM2,Reg1		;
+;* ------------------------------------------------------------------------
+;*  Calculate Ch3:
+;* ------------------------------------------------------------------------
 	
-Ch2_PWM:
-	sts	Ch2_CC,Reg0			; Save CompareChannel Register
-
-	lds	Reg5,Ch2_PerH		; Get PWM Period
-	lds	Reg4,Ch2_PerL		;
-	rcall	Mul_16x16			; Adjust PWM to Period
-
-Ch2_SetPWM:
-	sbrc	F_Parallel,Parallel
-	rjmp	End_Ch2_CalculatePWM
-
-	sbrc	F_BlockMF,BlockMF
-	rjmp	Ch2_SetPWMHF
-	sbrc	F_BlockLF,BlockLF
-	rjmp	Ch2_SetPWMMF
-
-Ch2_SetPWMLF:
-	lds	Reg7,Ch2_PerH		; Get PWM Period
-	lds	Reg6,Ch2_PerL		;
-	sub	Reg6,Reg2
-	sbc	Reg7,Reg3
-
-	ldi	Reg0,4
-	mov	Reg8,Reg0
-
-	cp	Reg6,Reg8
-	cpc	Reg7,Zero
-	brcc	Ch2_SetPWMLF_
-	mov	Reg6,Reg8
-Ch2_SetPWMLF_:
-	sts	Ch2_PWMLH,Reg7		; Set PWM LowFreq
-	sts	Ch2_PWMLL,Reg6		;
-
-	lds	Reg5,Ch2_LFMFCompFactorH
-	lds	Reg4,Ch2_LFMFCompFactorL
-	cpse	Reg5,FF
-	rcall	Mul_16x16
-
-Ch2_SetPWMMF:
-	lds	Reg7,Ch2_PerH		; Get PWM Period
-	lds	Reg6,Ch2_PerL		;
-	sub	Reg6,Reg2
-	sbc	Reg7,Reg3
-
-	cp	Reg6,Reg8
-	cpc	Reg7,Zero
-	brcc	Ch2_SetPWMMF_
-	mov	Reg6,Reg8
-Ch2_SetPWMMF_:
-	sts	Ch2_PWMMH,Reg7		; Set PWM MidFreq
-	sts	Ch2_PWMML,Reg6		;
-
-	lds	Reg5,Ch2_MFHFCompFactorH
-	lds	Reg4,Ch2_MFHFCompFactorL
-	cpse	Reg5,FF
-	rcall	Mul_16x16
-
-Ch2_SetPWMHF:
-	lds	Reg7,Ch2_PerH		; Get PWM Period
-	lds	Reg6,Ch2_PerL		;
-	sub	Reg6,Reg2
-	sbc	Reg7,Reg3
-
-	cp	Reg6,Reg8
-	cpc	Reg7,Zero
-	brcc	Ch2_SetPWMHF_
-	mov	Reg6,Reg8
-Ch2_SetPWMHF_:
-
-	lds	Reg0,Ch2_DACH		; Compensate Risetime
-	sbrc	F_NoDAC,NoDAC		;
-	ser	Reg0			;
-	lds	Reg1,RiseTimeCh2		; Get Risetime in ns
-	com	Reg0			;
-	mul	Reg1,Reg0			;
-	lsr	R1			; 1Cycle=8ns (1/(32Mhz*4)=7.8)
-	lsr	R1			;
-	lsr	R1			;
-	sub	Reg6,R1			;
-	sbc	Reg7,Zero			;
-
-	sts	Ch2_PWMHH,Reg7		; Set PWM HighFreq
-	sts	Ch2_PWMHL,Reg6		;
-End_Ch2_CalculatePWM:
-
-;* ------------------------------------------------------------------------
-;*  Calculate PWM Compare Values Channel3:
-;* ------------------------------------------------------------------------
-
-Ch3_CalculatePWM_:
 	ldi	Reg1,3
 	sbrc	F_Parallel,Parallel
 	ldi	Reg1,2
@@ -9171,105 +8597,175 @@ Ch3_CalculatePWM_:
 	lds	Reg0,NrOutputs
 	cp	Reg0,Reg1
 	brcc	Ch3_CalculatePWM
-	rjmp	End_CalculatePWM
-
+	rjmp	End_Ch3_CalculatePWM
 Ch3_CalculatePWM:
+
 ;* ------------------------------------------------------------------------
-;*  Calculate Ch3 PWM Period:
+;*  Channel3 Set DAC:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg2,Ch3_PwmH
-	lds	Reg1,Ch3_PwmL
+Channel3SetDAC:
+	lds	Reg2,Ch3_DimH		; Get PWM value
+	lds	Reg1,Ch3_DimL		; 
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
 	lds	Reg2,Master_DimH		;
 	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg1,Master_DimL		;
 
-	ldi	Reg0,INT((PWM_LowFrequency3+499)/500)
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg0,INT((PWM_MinFrequency3+499)/500)
+	lds	Reg0,ModeFlagsL
+	sbrs	F_IdentifyActive,IdentifyActive
+	sbrs	Reg0,ModeChangeOver
+	rjmp	Ch3_SetDAC
 
-	cp	Reg2,Reg0
-	brcs	Ch3_DIMlevel1
+	lds	Reg2,XO_DacH
+	lds	Reg1,XO_DacL
 
-Ch3_DIMlevel2:
-	mov	Reg4,Reg2
-	mov	Reg3,Reg1
+Ch3_SetDAC:
+	lds	Reg0,MaxCurrent
+	subi	Reg0,DacMinimumHF
+	rcall	Mul_8x16
+	subi	Reg2,(256-DacMinimumHF)
 
-	clr	Reg5
-	lsr	Reg4
-	ror	Reg3
-	lsr	Reg4
-	ror	Reg3
-
-	ldi	Reg2,0xFA
-	clr	Reg1
-	clr	Reg0
-	rcall	Div_24_24			; Reg1:Reg0= PWM Period
-
-	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Set PWM Period for High Frequency
-	cp	Reg0,Zero
-	cpc	Reg1,Reg2
-	brcc	Ch3_SetPeriod
-
-	mov	Reg1,Reg2
-	clr	Reg0
-
-	rjmp	Ch3_SetPeriod
-
-Ch3_DIMlevel1:
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency3)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency3));
-
-	sbrs	F_NoDAC,NoDAC
-	rjmp	Ch3_SetPeriod
-
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency3)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency3));
-
-Ch3_SetPeriod:
-	subi	Reg0,50
-	sbci	Reg1,0
-
-	andi	Reg0,~0x03			;
-	sts	Ch3_PerH,Reg1		;
-	sts	Ch3_PerL,Reg0		;
-
-	sbrc	F_Parallel,Parallel
-	sts	Ch4_PerH,Reg1
-	sbrc	F_Parallel,Parallel
-	sts	Ch4_PerL,Reg0
+Ch3_SetDAC_:
+#ifdef MeasureTWTable
+	ser	Reg2
+	ser	Reg1
+#endif
+	sts	DACB_CH1DATA,Reg1		; Write data to DAC
+	sts	DACB_CH1DATA+1,Reg2		;
+	sts	Ch3_DACH,Reg2
+	sts	Ch3_DACL,Reg1
 
 ;* ------------------------------------------------------------------------
-;*  Channel3 Calculate PWM Compare Values:
+;*  Channel3 Set EnableMF/EnableLF Flags:
+;* ------------------------------------------------------------------------
+
+	cpi	Reg2,DACimmediate		; DAC HighByte already in Reg2
+	in	Reg0,CPU_SREG		;
+	bst	Reg0,CPU_C_bp		;
+	bld	F_EnableHFim3,EnableHFim3	;
+
+	sbrc	F_BlockMF,BlockMF
+	rjmp	End_Ch3_SetFreqFlags
+
+	ldi	Reg0,DacMinimumMF		;
+	cp	Reg0,Reg2			; DAC HighByte already in Reg2
+	in	Reg0,CPU_SREG		;
+	bst	Reg0,CPU_C_bp		;
+	bld	F_EnableMF3,EnableMF3		;
+
+	sbrc	F_BlockLF,BlockLF
+	rjmp	End_Ch3_SetFreqFlags
+
+	ldi	Reg0,DacMinimumLF		;
+	cp	Reg0,Reg2			; 
+	in	Reg0,CPU_SREG		;
+	bst	Reg0,CPU_C_bp		;
+	bld	F_EnableLF3,EnableLF3		;
+End_Ch3_SetFreqFlags:
+
+;* ------------------------------------------------------------------------
+;*  Channel3 Set LFMF/MFHF Compensation:
+;* ------------------------------------------------------------------------
+
+	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
+	ldi	zl,low(2*LFMFHF_Table)		;
+		
+	subi	Reg2,50			; Table starts at DAC=50
+	brcs	Ch3_DacLow			; DAC HighByte already in Reg2
+
+	add	zl,Reg2			; 2 values per DAC setting
+	adc	zh,Zero			;
+	add	zl,Reg2			;
+	adc	zh,Zero			;
+
+	lpm	Reg4,z+
+	lpm	Reg6,z+
+	lpm	Reg3,z+
+	lpm	Reg5,z
+
+	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	sts	Ch3_LFMFCompFactorH,Reg4
+	sts	Ch3_LFMFCompFactorL,Reg3
+
+	mov	Reg4,Reg6
+	mov	Reg3,Reg5
+
+	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	sts	Ch3_MFHFCompFactorH,Reg4
+	sts	Ch3_MFHFCompFactorL,Reg3
+
+	rjmp	Ch3_EndSetComp
+
+Ch3_DacLow:
+	lpm	Reg5,z+
+	lpm	Reg4,z
+	sts	Ch3_LFMFCompFactorH,Reg5
+	sts	Ch3_LFMFCompFactorL,Zero
+
+	sts	Ch3_MFHFCompFactorH,Reg4
+	sts	Ch3_MFHFCompFactorL,Zero
+Ch3_EndSetComp:
+
+;* ------------------------------------------------------------------------
+;*  Calculate Ch3 PWM Period:
 ;* ------------------------------------------------------------------------
 
 	lds	Reg3,Ch3_PwmH
 	lds	Reg2,Ch3_PwmL
 
-	sbrs	F_NoDAC,NoDAC
-	rjmp	Ch3_DACon			;
+	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
+	lds	Reg3,Master_DimH		;
+	sbrc	F_TunableMode,TunableMode	;
+	lds	Reg2,Master_DimL		;
 
-Ch3_DACoff:					;
-	lds	Reg5,Ch3_DACH		;
-	lds	Reg4,Ch3_DACL		;
-	ldi	Reg1,4
-	clr	Reg0
-	sub	Reg0,Reg2
-	sbc	Reg1,Reg3
-	brcc	Ch3_DACoff_
-	clr	Reg1
-	clr	Reg0
-Ch3_DACoff_:
-	lsl	Reg0
-	rol	Reg1
-	lsl	Reg0
-	rol	Reg1
-	add	Reg4,Reg0
-	adc	Reg5,Reg1
-	rcall	Mul_16x16			;
-Ch3_DACon:
+	ldi	Reg1,0x1F			; Calculate Slope
+	ldi	Reg0,0xFF			;
+	sub	Reg0,Reg2			;
+	sbc	Reg1,Reg3			;
+	brcc	Ch3_PeriodOk1		;
+	clr	Reg1			;
+	clr	Reg0			;
+Ch3_PeriodOk1:				;
+	lsl	Reg0			;
+	rol	Reg1			;
+	lsl	Reg0			;
+	rol	Reg1			;
+	lsl	Reg0			;
+	rol	Reg1			;
+
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_LowFrequency)); Get PWM Period for Low Frequency
+	cpi	Reg0,low(INT(PWM_ClockHiRes/PWM_LowFrequency))
+	cpc	Reg1,Reg2
+	brcs	Ch3_PeriodOk2
+
+	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_LowFrequency))
+	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_LowFrequency))
+	rjmp	Ch3_SetPeriod
+
+Ch3_PeriodOk2:
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Get PWM Period for High Frequency
+	cpi	Reg0,low(INT(PWM_ClockHiRes/PWM_HighFrequency))
+	cpc	Reg1,Reg2
+	brcc	Ch3_SetPeriod
+
+	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_HighFrequency))
+	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_HighFrequency))
+
+Ch3_SetPeriod:
+	sts	Ch3_PerH,Reg1		;
+	sts	Ch3_PerL,Reg0		;
+	
+;* ------------------------------------------------------------------------
+;*  Channel3 Calculate PWM Compare Values:
+;* ------------------------------------------------------------------------
+
+	ldi	zh,high(Ch3_PWM_Table)
+	ldi	zl,low(Ch3_PWM_Table)
+
+	lds	Reg3,Ch3_PwmH
+	lds	Reg2,Ch3_PwmL
 
 	lds	Reg0,Ch3_CC			; Get CompareChannel Register
 
@@ -9278,27 +8774,26 @@ Ch3_DACon:
 	brne	Ch3_PWMOn
 
 Ch3_PWMOff:
-	andi	Reg0,~Ch3_CC_bm		; Disable PWM Output Compare
-	sts	Ch3_CC,Reg0			; Save CompareChannel Register
+	cbr	Reg0,(1<<Ch3_CC_bp)		; Disable PWM Output Compare
 
-	clr	PIN_PWM3En_Set		; For Fast Interrupt
+	sts	PIN_PWM3En_SET,Zero		; For Fast Interrupt
 	ldi	Reg1,(1<<PIN_PWM3_ENa)		;
 	sbrc	F_PCB_V03,PCB_V03		;
 	ldi	Reg1,(1<<PIN_PWM3_ENb)		;
 	sts	PIN_PWM3En_Clr,Reg1		;
 
 	ldi	Reg1,(1<<PIN_PWM3)		; Pin PWM high
-	sts	PortSET_PWM3,Reg1		;
+	sts	PortCLR_PWM3,Reg1		; (inverted)
 
 	rjmp	Ch3_SetPWM
 	
 Ch3_PWMOn:
-	ori	Reg0,Ch3_CC_bm		; Enable PWM Output Compare
+	sbr	Reg0,(1<<Ch3_CC_bp)		; Enable PWM Output Compare
 
 	ldi	Reg1,(1<<PIN_PWM3_ENa)		; For Fast Interrupt
 	sbrc	F_PCB_V03,PCB_V03		;
 	ldi	Reg1,(1<<PIN_PWM3_ENb)		;
-	mov	PIN_PWM3En_Set,Reg1		;
+	sts	PIN_PWM3En_Set,Reg1		;
 	mov	Reg4,Reg1			;
 
 	ldi	Reg1,0xC0
@@ -9312,72 +8807,75 @@ Ch3_PWMOn_:
 
 	cp	Reg2,FF
 	cpc	Reg3,FF
-	brne	Ch3_PWM
+	brne	Ch3_SetPWM
 
 Ch3_PWMMax:
-	andi	Reg0,~Ch3_CC_bm		; Disable PWM Output Compare
+	cbr	Reg0,(1<<Ch3_CC_bp)		; Disable PWM Output Compare
 
 	ldi	Reg1,(1<<PIN_PWM3)		; Pin PWM low
-	sts	PortCLR_PWM3,Reg1		;
-
-Ch3_PWM:
-	sts	Ch3_CC,Reg0			; Save CompareChannel Register
-
-	lds	Reg5,Ch3_PerH		; Get PWM Period
-	lds	Reg4,Ch3_PerL		;
-	rcall	Mul_16x16			; Adjust PWM to Period
+	sts	PortSET_PWM3,Reg1		; (inverted)
 
 Ch3_SetPWM:
-	sbrc	F_BlockMF,BlockMF
-	rjmp	Ch3_SetPWMHF
-	sbrc	F_BlockLF,BlockLF
+	sts	Ch3_CC,Reg0			; Save CompareChannel Register
+
+	sts	Ch3_CCH,Reg3		; Save PWM
+	sts	Ch3_CCL,Reg2		;
+
+	ldi	Reg0,16			; Calculate 16 random values
+	mov	Reg9,Reg0
+
+Ch3_RandomLoop:
+	lds	Reg5,Ch3_PerH		; Get PWM Period
+	lds	Reg4,Ch3_PerL		;
+
+	ldi	Reg0,0x90
+	cp	Reg3,Reg0
+	brcc	Ch3_NoRandom
+	ld	Reg1,y+			; Subtract Random from Period
+	ld	Reg0,y+			;
+	sub	Reg4,Reg0			;
+	sbc	Reg5,Reg1			;
+Ch3_NoRandom:
+	ldi	Reg0,~0x03			;
+	and	Reg4,Reg0			;
+	st	z+,Reg4			; Save randomised PWM Period
+	st	z+,Reg5			;
+
+	ser	Reg1			; Enable 1250ns sooner
+	ldi	Reg0,(256-160)		;
+	add	Reg0,Reg4			;
+	adc	Reg1,Reg5			;
+	st	z+,Reg0			; Save EN_PWM
+	st	z+,Reg1			;
+
+	rcall	Mul_16x16			; Adjust PWM to Period
+
+	sbrs	F_BlockLF,BlockLF
+	rjmp	Ch3_SetPWMLF
+
+	st	z+,Reg2			; Set PWM LowFreq
+	st	z+,Reg3			;
+
+	sbrs	F_BlockMF,BlockMF
 	rjmp	Ch3_SetPWMMF
 
+	st	z+,Reg2			; Set PWM MidFreq
+	st	z+,Reg3			;
+
+	rjmp	Ch3_SetPWMHF
+
 Ch3_SetPWMLF:
-	lds	Reg7,Ch3_PerH		; Get PWM Period
-	lds	Reg6,Ch3_PerL		;
-	sub	Reg6,Reg2
-	sbc	Reg7,Reg3
+	st	z+,Reg2			; Set PWM LowFreq
+	st	z+,Reg3			;
 
-	ldi	Reg0,4
-	mov	Reg8,Reg0
-
-	cp	Reg6,Reg8
-	cpc	Reg7,Zero
-	brcc	Ch3_SetPWMLF_
-	mov	Reg6,Reg8
-Ch3_SetPWMLF_:
-	sts	Ch3_PWMLH,Reg7		; Set PWM LowFreq
-	sts	Ch3_PWMLL,Reg6		;
-
-	sbrc	F_Parallel,Parallel
-	sts	Ch4_PWMLH,Reg7
-	sbrc	F_Parallel,Parallel
-	sts	Ch4_PWMLL,Reg6
-	
 	lds	Reg5,Ch3_LFMFCompFactorH
 	lds	Reg4,Ch3_LFMFCompFactorL
 	cpse	Reg5,FF
 	rcall	Mul_16x16
 
 Ch3_SetPWMMF:
-	lds	Reg7,Ch3_PerH		; Get PWM Period
-	lds	Reg6,Ch3_PerL		;
-	sub	Reg6,Reg2
-	sbc	Reg7,Reg3
-
-	cp	Reg6,Reg8
-	cpc	Reg7,Zero
-	brcc	Ch3_SetPWMMF_
-	mov	Reg6,Reg8
-Ch3_SetPWMMF_:
-	sts	Ch3_PWMMH,Reg7		; Set PWM MidFreq
-	sts	Ch3_PWMML,Reg6		;
-
-	sbrc	F_Parallel,Parallel
-	sts	Ch4_PWMMH,Reg7
-	sbrc	F_Parallel,Parallel
-	sts	Ch4_PWMML,Reg6
+	st	z+,Reg2			; Set PWM MidFreq
+	st	z+,Reg3			;
 
 	lds	Reg5,Ch3_MFHFCompFactorH
 	lds	Reg4,Ch3_MFHFCompFactorL
@@ -9385,144 +8883,674 @@ Ch3_SetPWMMF_:
 	rcall	Mul_16x16
 
 Ch3_SetPWMHF:
-	lds	Reg7,Ch3_PerH		; Get PWM Period
-	lds	Reg6,Ch3_PerL		;
-	sub	Reg6,Reg2
-	sbc	Reg7,Reg3
-
-	cp	Reg6,Reg8
-	cpc	Reg7,Zero
-	brcc	Ch3_SetPWMHF_
-	mov	Reg6,Reg8
-Ch3_SetPWMHF_:
-
 	lds	Reg0,Ch3_DACH		; Compensate Risetime
-	sbrc	F_NoDAC,NoDAC		;
-	ser	Reg0			;
 	lds	Reg1,RiseTimeCh3		; Get Risetime in ns
 	com	Reg0			;
 	mul	Reg1,Reg0			;
-	lsr	R1			; 1Cycle=8ns (1/(32Mhz*4)=7.8)
+	lsr	R1			; 1Cycle=8ns (1/(32Mhz*4)=7.8ns)
 	lsr	R1			;
 	lsr	R1			;
-	sub	Reg6,R1			;
-	sbc	Reg7,Zero			;
+	add	Reg2,R1			;
+	adc	Reg3,Zero			;
 
-	sts	Ch3_PWMHH,Reg7		; Set PWM HighFreq
-	sts	Ch3_PWMHL,Reg6		;
+	st	z+,Reg2			; Set PWM HighFreq
+	st	z+,Reg3			;
 
-	sbrc	F_Parallel,Parallel
-	sts	Ch4_PWMHH,Reg7
-	sbrc	F_Parallel,Parallel
-	sts	Ch4_PWMHL,Reg6
+	dec	Reg9
+	breq	End_Ch3_CalculatePWM_
 
+	lds	Reg3,Ch3_CCH		; Retrieve PWM
+	lds	Reg2,Ch3_CCL		;
+	rjmp	Ch3_RandomLoop
+End_Ch3_CalculatePWM_:
+
+	cpi	yl,low(RandomTable+48*2)
+	ldi	Reg0,high(RandomTable+48*2)
+	cpc	yh,Reg0
+	brcs	End_Ch3_CalculatePWM
+
+	ldi	yh,high(RandomTable)
+	ldi	yl,low(RandomTable)
+End_Ch3_CalculatePWM:
+
+	sts	Tmp_yh,yh
+	sts	Tmp_yl,yl
+	
 ;* ------------------------------------------------------------------------
-;*  Calculate PWM Compare Values Channel4:
+;*  Parallel Mode:
 ;* ------------------------------------------------------------------------
 
-	sbrc	F_Parallel,Parallel
-	rjmp	Ch4_End_SetPeriod
+	sbrs	F_Parallel,Parallel
+	rjmp	End_Parallel2
+
+Parallel2:
+	lds	Reg2,Ch1_DACH		; Copy DAC Ch1 -> Ch2
+	lds	Reg1,Ch1_DACL		;
+	sts	Ch2_DACH,Reg2		;
+	sts	Ch2_DACL,Reg1		;
+	rcall	Set_DAC2			;
+
+	bst	F_EnableMF1,EnableMF1		; Copy Flags Ch1 -> Ch2
+	bld	F_EnableMF2,EnableMF2		;
+	bst	F_EnableLF1,EnableLF1		;
+	bld	F_EnableLF2,EnableLF2		;
+	bst	F_EnableHFim1,EnableHFim1	;
+	bld	F_EnableHFim2,EnableHFim2	;
+
+	clr	Reg0			; Copy Pin EN_PWM Ch1 -> Ch2
+	lds	Reg1,PIN_PWM1En_SET		;
+	sbrc	Reg1,PIN_PWM1_EN		;
+	ldi	Reg0,(1<<PIN_PWM2_ENa)		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	ldi	Reg0,(1<<PIN_PWM2_ENb)		;
+	sts	PIN_PWM2En_SET,Reg0		;
+
+	clr	Reg0			; Copy Pin EN_PWM Ch1 -> Ch2
+	lds	Reg1,PIN_PWM1En_CLR		;
+	sbrc	Reg1,PIN_PWM1_EN		;
+	ldi	Reg0,(1<<PIN_PWM2_ENa)		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	ldi	Reg0,(1<<PIN_PWM2_ENb)		;
+	sts	PIN_PWM2En_CLR,Reg0		;
+
+	clr	Reg0			; Copy Pin PWM Ch1 -> Ch2
+	lds	Reg1,PortIN_PWM1		;
+	sbrc	Reg1,PIN_PWM1		;
+	ldi	Reg0,(1<<PIN_PWM2)		;
+	sbrs	F_PCB_V03,PCB_V03		;
+	sts	PortSET_PWM2_ENa,Reg0		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	sts	PortSET_PWM2_ENb,Reg0		;
+
+	lds	Reg0,Ch1_CC			; Copy TimerCompares Ch1 -> Ch2
+	lds	Reg1,Ch2_CC			;
+	bst	Reg0,Ch1_CC_bp		;
+	bld	Reg1,Ch2_CC_bp		;	
+	sts	Ch2_CC,Reg1			;
+
+	ldi	zh,high(Ch1_PWM_Table)		; Copy PWM Ch1 -> Ch2
+	ldi	zl,low(Ch1_PWM_Table)		;
+	ldi	yh,high(Ch2_PWM_Table)		;
+	ldi	yl,low(Ch2_PWM_Table)		;
+	ldi	Reg1,high(16*10)		;
+	ldi	Reg0,low(16*10)		;
+	call	BufferCopy			;
 
 	lds	Reg0,NrOutputs
-	cpi	Reg0,4
-	brcc	Ch4_CalculatePWM
-	rjmp	End_CalculatePWM
+	cpi	Reg0,2
+	brcc	Parallel2_
+	rjmp	End_Parallel2_
 
-Ch4_CalculatePWM:
+Parallel2_:
+	lds	Reg2,Ch3_DACH		; Copy DAC Ch3 -> Ch4
+	lds	Reg1,Ch3_DACL		;
+	sts	Ch4_DACH,Reg2		;
+	sts	Ch4_DACL,Reg1		;
+	sts	DACB_CH0DATA,Reg1		;
+	sts	DACB_CH0DATA+1,Reg2		;
+
+	bst	F_EnableMF3,EnableMF3		; Copy Flags Ch3 -> Ch4
+	bld	F_EnableMF4,EnableMF4		;
+	bst	F_EnableLF3,EnableLF3		;
+	bld	F_EnableLF4,EnableLF4		;
+	bst	F_EnableHFim3,EnableHFim3	;
+	bld	F_EnableHFim4,EnableHFim4	;
+
+	clr	Reg0			; Copy Pin EN_PWM Ch3-> Ch4
+	lds	Reg1,PIN_PWM3En_SET		;
+	sbrc	Reg1,PIN_PWM3_ENa		;
+	ldi	Reg0,(1<<PIN_PWM4_ENa)		;
+	sts	PIN_PWM4En_SET,Reg0		;
+	clr	Reg0			;
+	sbrc	Reg1,PIN_PWM3_ENb		;
+	ldi	Reg0,(1<<PIN_PWM4_ENb)		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	sts	PIN_PWM4En_SET,Reg0		;
+
+	clr	Reg0			; Copy Pin EN_PWM Ch3 -> Ch4
+	lds	Reg1,PIN_PWM3En_CLR		;
+	sbrc	Reg1,PIN_PWM3_ENa		;
+	ldi	Reg0,(1<<PIN_PWM4_ENa)		;
+	sts	PIN_PWM4En_CLR,Reg0		;
+	clr	Reg0			;
+	sbrc	Reg1,PIN_PWM3_ENb		;
+	ldi	Reg0,(1<<PIN_PWM4_ENb)		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	sts	PIN_PWM4En_CLR,Reg0		;
+
+	clr	Reg0			; Copy Pin PWM Ch3 -> Ch4
+	lds	Reg1,PortIN_PWM3		;
+	sbrc	Reg1,PIN_PWM3		;
+	ldi	Reg0,(1<<PIN_PWM4)		;
+	sbrs	F_PCB_V03,PCB_V03		;
+	sts	PortSET_PWM4_ENa,Reg0		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	sts	PortSET_PWM4_ENb,Reg0		;
+
+	lds	Reg0,Ch3_CC			; Copy TimerCompares Ch3 -> Ch4
+	lds	Reg1,Ch4_CC			;
+	bst	Reg0,Ch3_CC_bp		;
+	bld	Reg1,Ch4_CC_bp		;	
+	sts	Ch4_CC,Reg1			;
+
+	ldi	zh,high(Ch3_PWM_Table)		; Copy PWM Ch3 -> Ch4
+	ldi	zl,low(Ch3_PWM_Table)		;
+	ldi	yh,high(Ch4_PWM_Table)		;
+	ldi	yl,low(Ch4_PWM_Table)		;
+	ldi	Reg1,high(16*10)		;
+	ldi	Reg0,low(16*10)		;
+	call	BufferCopy			;
+
+End_Parallel2_:
+	cbr	F_PWMLock,(1<<PWMLock)		; Clear Flag: PWMLock	
+	ret
+End_Parallel2:
 
 ;* ------------------------------------------------------------------------
-;*  Calculate Ch4 PWM Period:
+;*  Calculate Ch2:
+;* ------------------------------------------------------------------------
+	
+	lds	Reg0,NrOutputs
+	cpi	Reg0,2
+	brcc	Ch2_CalculatePWM
+	rjmp	End_Ch2_CalculatePWM
+Ch2_CalculatePWM:
+
+;* ------------------------------------------------------------------------
+;*  Channel2 Set DAC:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg2,Ch4_PwmH
-	lds	Reg1,Ch4_PwmL
+Channel2SetDAC:
+	lds	Reg2,Ch2_DimH		; Get PWM value
+	lds	Reg1,Ch2_DimL		; 
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
 	lds	Reg2,Master_DimH		;
 	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg1,Master_DimL		;
 
-	ldi	Reg0,INT((PWM_LowFrequency4+499)/500)
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg0,INT((PWM_MinFrequency4+499)/500)
+	lds	Reg0,ModeFlagsL
+	sbrs	F_IdentifyActive,IdentifyActive
+	sbrs	Reg0,ModeChangeOver
+	rjmp	Ch2_SetDAC
 
-	cp	Reg2,Reg0
-	brcs	Ch4_DIMlevel1
+	lds	Reg2,XO_DacH
+	lds	Reg1,XO_DacL
 
-Ch4_DIMlevel2:
-	mov	Reg4,Reg2
-	mov	Reg3,Reg1
+Ch2_SetDAC:
+	lds	Reg0,MaxCurrent
+	subi	Reg0,DacMinimumHF
+	rcall	Mul_8x16
+	subi	Reg2,(256-DacMinimumHF)
 
-	clr	Reg5
-	lsr	Reg4
-	ror	Reg3
-	lsr	Reg4
-	ror	Reg3
+Ch2_SetDAC_:
+#ifdef MeasureTWTable
+	ser	Reg2
+	ser	Reg1
+#endif
 
-	ldi	Reg2,0xFA
-	clr	Reg1
-	clr	Reg0
-	rcall	Div_24_24			; Reg1:Reg0= PWM Period
-
-	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Set PWM Period for High Frequency
-
-	cp	Reg0,Zero
-	cpc	Reg1,Reg2
-	brcc	Ch4_SetPeriod
-
-	mov	Reg1,Reg2
-	clr	Reg0
-
-	rjmp	Ch4_SetPeriod
-
-Ch4_DIMlevel1:
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency4)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency4));
-
-	sbrs	F_NoDAC,NoDAC
-	rjmp	Ch4_SetPeriod
-
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency4)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency4));
-
-Ch4_SetPeriod:
-	subi	Reg0,75
-	sbci	Reg1,0
-
-	andi	Reg0,~0x03			;
-	sts	Ch4_PerH,Reg1		;
-	sts	Ch4_PerL,Reg0		;
-Ch4_End_SetPeriod:
+	sts	Ch2_DACH,Reg2		; Write data to DAC2
+	sts	Ch2_DACL,Reg1		;
+	rcall	Set_DAC2			;
 
 ;* ------------------------------------------------------------------------
-;*  Channel4 Calculate PWM Compare Values:
+;*  Channel2 Set EnableMF/EnableLF Flags:
+;* ------------------------------------------------------------------------
+
+	cpi	Reg2,DACimmediate		; DAC HighByte already in Reg2
+	in	Reg0,CPU_SREG		;
+	bst	Reg0,CPU_C_bp		;
+	bld	F_EnableHFim2,EnableHFim2	;
+
+	sbrc	F_BlockMF,BlockMF
+	rjmp	End_Ch2_SetFreqFlags
+
+	ldi	Reg0,DacMinimumMF		;
+	cp	Reg0,Reg2			; DAC HighByte already in Reg2
+	in	Reg0,CPU_SREG		;
+	bst	Reg0,CPU_C_bp		;
+	bld	F_EnableMF2,EnableMF2		;
+
+	sbrc	F_BlockLF,BlockLF
+	rjmp	End_Ch2_SetFreqFlags
+
+	ldi	Reg0,DacMinimumLF		;
+	cp	Reg0,Reg2			; 
+	in	Reg0,CPU_SREG		;
+	bst	Reg0,CPU_C_bp		;
+	bld	F_EnableLF2,EnableLF2		;
+End_Ch2_SetFreqFlags:
+
+;* ------------------------------------------------------------------------
+;*  Channel2 Set LFMF/MFHF Compensation:
+;* ------------------------------------------------------------------------
+
+	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
+	ldi	zl,low(2*LFMFHF_Table)		;
+		
+	subi	Reg2,50			; Table starts at DAC=50
+	brcs	Ch2_DacLow			; DAC HighByte already in Reg2
+
+	add	zl,Reg2			; 2 values per DAC setting
+	adc	zh,Zero			;
+	add	zl,Reg2			;
+	adc	zh,Zero			;
+
+	lpm	Reg4,z+
+	lpm	Reg6,z+
+	lpm	Reg3,z+
+	lpm	Reg5,z
+
+	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	sts	Ch2_LFMFCompFactorH,Reg4
+	sts	Ch2_LFMFCompFactorL,Reg3
+
+	mov	Reg4,Reg6
+	mov	Reg3,Reg5
+
+	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	sts	Ch2_MFHFCompFactorH,Reg4
+	sts	Ch2_MFHFCompFactorL,Reg3
+
+	rjmp	Ch2_EndSetComp
+
+Ch2_DacLow:
+	lpm	Reg5,z+
+	lpm	Reg4,z
+	sts	Ch2_LFMFCompFactorH,Reg5
+	sts	Ch2_LFMFCompFactorL,Zero
+
+	sts	Ch2_MFHFCompFactorH,Reg4
+	sts	Ch2_MFHFCompFactorL,Zero
+Ch2_EndSetComp:
+
+;* ------------------------------------------------------------------------
+;*  Calculate Ch2 PWM Period:
+;* ------------------------------------------------------------------------
+
+	lds	Reg3,Ch2_PwmH
+	lds	Reg2,Ch2_PwmL
+
+	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
+	lds	Reg3,Master_DimH		;
+	sbrc	F_TunableMode,TunableMode	;
+	lds	Reg2,Master_DimL		;
+
+	ldi	Reg1,0x1F			; Calculate Slope
+	ldi	Reg0,0xFF			;
+	sub	Reg0,Reg2			;
+	sbc	Reg1,Reg3			;
+	brcc	Ch2_PeriodOk1		;
+	clr	Reg1			;
+	clr	Reg0			;
+Ch2_PeriodOk1:				;
+	lsl	Reg0			;
+	rol	Reg1			;
+	lsl	Reg0			;
+	rol	Reg1			;
+	lsl	Reg0			;
+	rol	Reg1			;
+
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_LowFrequency)); Get PWM Period for Low Frequency
+	cpi	Reg0,low(INT(PWM_ClockHiRes/PWM_LowFrequency))
+	cpc	Reg1,Reg2
+	brcs	Ch2_PeriodOk2
+
+	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_LowFrequency))
+	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_LowFrequency))
+	rjmp	Ch2_SetPeriod
+
+Ch2_PeriodOk2:
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Get PWM Period for High Frequency
+	cpi	Reg0,low(INT(PWM_ClockHiRes/PWM_HighFrequency))
+	cpc	Reg1,Reg2
+	brcc	Ch2_SetPeriod
+
+	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_HighFrequency))
+	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_HighFrequency))
+
+Ch2_SetPeriod:
+	sts	Ch2_PerH,Reg1		;
+	sts	Ch2_PerL,Reg0		;
+Ch2_End_SetPeriod:
+
+;* ------------------------------------------------------------------------
+;*  Channel2 Calculate PWM Compare Values:
+;* ------------------------------------------------------------------------
+
+	ldi	zh,high(Ch2_PWM_Table)
+	ldi	zl,low(Ch2_PWM_Table)
+
+	lds	yh,Tmp_yh
+	lds	yl,Tmp_yl
+
+	lds	Reg3,Ch2_PwmH
+	lds	Reg2,Ch2_PwmL
+
+	lds	Reg0,Ch2_CC			; Get CompareChannel Register
+
+	cp	Reg2,Zero
+	cpc	Reg3,Zero
+	brne	Ch2_PWMOn
+
+Ch2_PWMOff:
+	cbr	Reg0,(1<<Ch2_CC_bp)		; Disable PWM Output Compare
+
+	sts	PIN_PWM2En_SET,Zero		; For Fast Interrupt
+	ldi	Reg1,(1<<PIN_PWM2_ENa)		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	ldi	Reg1,(1<<PIN_PWM2_ENb)		;
+	sts	PIN_PWM2En_Clr,Reg1		;
+
+	ldi	Reg1,(1<<PIN_PWM2)		; Pin PWM high
+	sts	PortCLR_PWM2,Reg1		; (inverted)
+
+	rjmp	Ch2_SetPWM
+	
+Ch2_PWMOn:
+	sbr	Reg0,(1<<Ch2_CC_bp)		; Enable PWM Output Compare
+
+	ldi	Reg1,(1<<PIN_PWM2_ENa)		; For Fast Interrupt
+	sbrc	F_PCB_V03,PCB_V03		;
+	ldi	Reg1,(1<<PIN_PWM2_ENb)		;
+	sts	PIN_PWM2En_Set,Reg1		;
+	mov	Reg4,Reg1			;
+
+	ldi	Reg1,0xC0
+	cp	Reg1,Reg3
+	brcc	Ch2_PWMOn_
+
+	clr	Reg4
+
+Ch2_PWMOn_:
+	sts	PIN_PWM2En_Clr,Reg4		;
+
+	cp	Reg2,FF
+	cpc	Reg3,FF
+	brne	Ch2_SetPWM
+
+Ch2_PWMMax:
+	cbr	Reg0,(1<<Ch2_CC_bp)		; Disable PWM Output Compare
+
+	ldi	Reg1,(1<<PIN_PWM2)		; Pin PWM low
+	sts	PortSET_PWM2,Reg1		; (inverted)
+
+Ch2_SetPWM:
+	sts	Ch2_CC,Reg0			; Save CompareChannel Register
+
+	sts	Ch2_CCH,Reg3		; Save PWM
+	sts	Ch2_CCL,Reg2		;
+
+	ldi	Reg0,16			; Calculate 16 random values
+	mov	Reg9,Reg0
+
+Ch2_RandomLoop:
+	lds	Reg5,Ch2_PerH		; Get PWM Period
+	lds	Reg4,Ch2_PerL		;
+
+	ldi	Reg0,0x90
+	cp	Reg3,Reg0
+	brcc	Ch2_NoRandom
+	ld	Reg1,y+			; Subtract Random from Period
+	ld	Reg0,y+			;
+	sub	Reg4,Reg0			;
+	sbc	Reg5,Reg1			;
+Ch2_NoRandom:
+	ldi	Reg0,~0x03			;
+	and	Reg4,Reg0			;
+	st	z+,Reg4			; Save randomised PWM Period
+	st	z+,Reg5			;
+
+	ser	Reg1			; Enable 1250ns sooner
+	ldi	Reg0,(256-160)		;
+	add	Reg0,Reg4			;
+	adc	Reg1,Reg5			;
+	st	z+,Reg0			; Save EN_PWM
+	st	z+,Reg1			;
+
+	rcall	Mul_16x16			; Adjust PWM to Period
+
+	sbrs	F_BlockLF,BlockLF
+	rjmp	Ch2_SetPWMLF
+
+	st	z+,Reg2			; Set PWM LowFreq
+	st	z+,Reg3			;
+
+	sbrs	F_BlockMF,BlockMF
+	rjmp	Ch2_SetPWMMF
+
+	st	z+,Reg2			; Set PWM MidFreq
+	st	z+,Reg3			;
+
+	rjmp	Ch2_SetPWMHF
+
+Ch2_SetPWMLF:
+	st	z+,Reg2			; Set PWM LowFreq
+	st	z+,Reg3			;
+
+	lds	Reg5,Ch2_LFMFCompFactorH
+	lds	Reg4,Ch2_LFMFCompFactorL
+	cpse	Reg5,FF
+	rcall	Mul_16x16
+
+Ch2_SetPWMMF:
+	st	z+,Reg2			; Set PWM MidFreq
+	st	z+,Reg3			;
+
+	lds	Reg5,Ch2_MFHFCompFactorH
+	lds	Reg4,Ch2_MFHFCompFactorL
+	cpse	Reg5,FF
+	rcall	Mul_16x16
+
+Ch2_SetPWMHF:
+	lds	Reg0,Ch2_DACH		; Compensate Risetime
+	lds	Reg1,RiseTimeCh2		; Get Risetime in ns
+	com	Reg0			;
+	mul	Reg1,Reg0			;
+	lsr	R1			; 1Cycle=8ns (1/(32Mhz*4)=7.8ns)
+	lsr	R1			;
+	lsr	R1			;
+	add	Reg2,R1			;
+	adc	Reg3,Zero			;
+
+	st	z+,Reg2			; Set PWM HighFreq
+	st	z+,Reg3			;
+
+	dec	Reg9
+	breq	End_Ch2_CalculatePWM_
+
+	lds	Reg3,Ch2_CCH		; Retrieve PWM
+	lds	Reg2,Ch2_CCL		;
+	rjmp	Ch2_RandomLoop
+End_Ch2_CalculatePWM_:
+
+	cpi	yl,low(RandomTable+48*2)
+	ldi	Reg0,high(RandomTable+48*2)
+	cpc	yh,Reg0
+	brcs	End_Ch2_CalculatePWM
+
+	ldi	yh,high(RandomTable)
+	ldi	yl,low(RandomTable)
+End_Ch2_CalculatePWM:
+	
+;* ------------------------------------------------------------------------
+;*  Calculate Ch4:
+;* ------------------------------------------------------------------------
+	
+	lds	Reg0,NrOutputs
+	cpi	Reg0,4
+	brcc	Ch4_CalculatePWM
+	rjmp	End_Ch4_CalculatePWM
+Ch4_CalculatePWM:
+
+;* ------------------------------------------------------------------------
+;*  Channel4 Set DAC:
+;* ------------------------------------------------------------------------
+
+Channel4SetDAC:
+	lds	Reg2,Ch4_DimH		; Get PWM value
+	lds	Reg1,Ch4_DimL		; 
+
+	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
+	lds	Reg2,Master_DimH		;
+	sbrc	F_TunableMode,TunableMode	;
+	lds	Reg1,Master_DimL		;
+
+	lds	Reg0,ModeFlagsL
+	sbrs	F_IdentifyActive,IdentifyActive
+	sbrs	Reg0,ModeChangeOver
+	rjmp	Ch4_SetDAC
+
+	lds	Reg2,XO_DacH
+	lds	Reg1,XO_DacL
+
+Ch4_SetDAC:
+	lds	Reg0,MaxCurrent
+	subi	Reg0,DacMinimumHF
+	rcall	Mul_8x16
+	subi	Reg2,(256-DacMinimumHF)
+
+Ch4_SetDAC_:
+#ifdef MeasureTWTable
+	ser	Reg2
+	ser	Reg1
+#endif
+	sts	DACB_CH0DATA,Reg1		; Write data to DAC
+	sts	DACB_CH0DATA+1,Reg2		;
+	sts	Ch4_DACH,Reg2
+	sts	Ch4_DACL,Reg1
+
+;* ------------------------------------------------------------------------
+;*  Channel4 Set EnableMF/EnableLF Flags:
+;* ------------------------------------------------------------------------
+
+	cpi	Reg2,DACimmediate		; DAC HighByte already in Reg2
+	in	Reg0,CPU_SREG		;
+	bst	Reg0,CPU_C_bp		;
+	bld	F_EnableHFim4,EnableHFim4	;
+
+	sbrc	F_BlockMF,BlockMF
+	rjmp	End_Ch4_SetFreqFlags
+
+	ldi	Reg0,DacMinimumMF		;
+	cp	Reg0,Reg2			; DAC HighByte already in Reg2
+	in	Reg0,CPU_SREG		;
+	bst	Reg0,CPU_C_bp		;
+	bld	F_EnableMF4,EnableMF4		;
+
+	sbrc	F_BlockLF,BlockLF
+	rjmp	End_Ch4_SetFreqFlags
+
+	ldi	Reg0,DacMinimumLF		;
+	cp	Reg0,Reg2			; 
+	in	Reg0,CPU_SREG		;
+	bst	Reg0,CPU_C_bp		;
+	bld	F_EnableLF4,EnableLF4		;
+End_Ch4_SetFreqFlags:
+
+;* ------------------------------------------------------------------------
+;*  Channel4 Set LFMF/MFHF Compensation:
+;* ------------------------------------------------------------------------
+
+	ldi	zh,high(2*LFMFHF_Table)		; Get LFMF/MFHF Factors from Table
+	ldi	zl,low(2*LFMFHF_Table)		;
+		
+	subi	Reg2,50			; Table starts at DAC=50
+	brcs	Ch4_DacLow			; DAC HighByte already in Reg2
+
+	add	zl,Reg2			; 2 values per DAC setting
+	adc	zh,Zero			;
+	add	zl,Reg2			;
+	adc	zh,Zero			;
+
+	lpm	Reg4,z+
+	lpm	Reg6,z+
+	lpm	Reg3,z+
+	lpm	Reg5,z
+
+	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	sts	Ch4_LFMFCompFactorH,Reg4
+	sts	Ch4_LFMFCompFactorL,Reg3
+
+	mov	Reg4,Reg6
+	mov	Reg3,Reg5
+
+	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	sts	Ch4_MFHFCompFactorH,Reg4
+	sts	Ch4_MFHFCompFactorL,Reg3
+
+	rjmp	Ch4_EndSetComp
+
+Ch4_DacLow:
+	lpm	Reg5,z+
+	lpm	Reg4,z
+	sts	Ch4_LFMFCompFactorH,Reg5
+	sts	Ch4_LFMFCompFactorL,Zero
+
+	sts	Ch4_MFHFCompFactorH,Reg4
+	sts	Ch4_MFHFCompFactorL,Zero
+Ch4_EndSetComp:
+
+;* ------------------------------------------------------------------------
+;*  Calculate Ch4 PWM Period:
 ;* ------------------------------------------------------------------------
 
 	lds	Reg3,Ch4_PwmH
 	lds	Reg2,Ch4_PwmL
 
-	sbrs	F_NoDAC,NoDAC
-	rjmp	Ch4_DACon			;
+	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
+	lds	Reg3,Master_DimH		;
+	sbrc	F_TunableMode,TunableMode	;
+	lds	Reg2,Master_DimL		;
 
-Ch4_DACoff:					;
-	lds	Reg5,Ch4_DACH		;
-	lds	Reg4,Ch4_DACL		;
-	ldi	Reg1,4
-	clr	Reg0
-	sub	Reg0,Reg2
-	sbc	Reg1,Reg3
-	brcc	Ch4_DACoff_
-	clr	Reg1
-	clr	Reg0
-Ch4_DACoff_:
-	lsl	Reg0
-	rol	Reg1
-	lsl	Reg0
-	rol	Reg1
-	add	Reg4,Reg0
-	adc	Reg5,Reg1
-	rcall	Mul_16x16			;
-Ch4_DACon:
+	ldi	Reg1,0x1F			; Calculate Slope
+	ldi	Reg0,0xFF			;
+	sub	Reg0,Reg2			;
+	sbc	Reg1,Reg3			;
+	brcc	Ch4_PeriodOk1		;
+	clr	Reg1			;
+	clr	Reg0			;
+Ch4_PeriodOk1:				;
+	lsl	Reg0			;
+	rol	Reg1			;
+	lsl	Reg0			;
+	rol	Reg1			;
+	lsl	Reg0			;
+	rol	Reg1			;
+
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_LowFrequency)); Get PWM Period for Low Frequency
+	cpi	Reg0,low(INT(PWM_ClockHiRes/PWM_LowFrequency))
+	cpc	Reg1,Reg2
+	brcs	Ch4_PeriodOk2
+
+	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_LowFrequency))
+	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_LowFrequency))
+	rjmp	Ch4_SetPeriod
+
+Ch4_PeriodOk2:
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Get PWM Period for High Frequency
+	cpi	Reg0,low(INT(PWM_ClockHiRes/PWM_HighFrequency))
+	cpc	Reg1,Reg2
+	brcc	Ch4_SetPeriod
+
+	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_HighFrequency))
+	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_HighFrequency))
+
+Ch4_SetPeriod:
+	sts	Ch4_PerH,Reg1		;
+	sts	Ch4_PerL,Reg0		;
+Ch4_End_SetPeriod:
+	
+;* ------------------------------------------------------------------------
+;*  Channel4 Calculate PWM Compare Values:
+;* ------------------------------------------------------------------------
+
+	ldi	zh,high(Ch4_PWM_Table)
+	ldi	zl,low(Ch4_PWM_Table)
+
+	lds	Reg3,Ch4_PwmH
+	lds	Reg2,Ch4_PwmL
+
 	lds	Reg0,Ch4_CC			; Get CompareChannel Register
 
 	cp	Reg2,Zero
@@ -9530,27 +9558,26 @@ Ch4_DACon:
 	brne	Ch4_PWMOn
 
 Ch4_PWMOff:
-	andi	Reg0,~Ch4_CC_bm		; Disable PWM Output Compare
-	sts	Ch4_CC,Reg0			; Save CompareChannel Register
+	cbr	Reg0,(1<<Ch4_CC_bp)		; Disable PWM Output Compare
 
-	clr	PIN_PWM4En_Set		; For Fast Interrupt
+	sts	PIN_PWM4En_SET,Zero		; For Fast Interrupt
 	ldi	Reg1,(1<<PIN_PWM4_ENa)		;
 	sbrc	F_PCB_V03,PCB_V03		;
 	ldi	Reg1,(1<<PIN_PWM4_ENb)		;
-	mov	Reg4,Reg1			;
+	sts	PIN_PWM4En_Clr,Reg1		;
 
 	ldi	Reg1,(1<<PIN_PWM4)		; Pin PWM high
-	sts	PortSET_PWM4,Reg1		;
+	sts	PortCLR_PWM4,Reg1		; (inverted)
 
 	rjmp	Ch4_SetPWM
 	
 Ch4_PWMOn:
-	ori	Reg0,Ch4_CC_bm		; Enable PWM Output Compare
+	sbr	Reg0,(1<<Ch4_CC_bp)		; Enable PWM Output Compare
 
 	ldi	Reg1,(1<<PIN_PWM4_ENa)		; For Fast Interrupt
 	sbrc	F_PCB_V03,PCB_V03		;
 	ldi	Reg1,(1<<PIN_PWM4_ENb)		;
-	mov	PIN_PWM4En_Set,Reg1		;
+	sts	PIN_PWM4En_Set,Reg1		;
 	mov	Reg4,Reg1			;
 
 	ldi	Reg1,0xC0
@@ -9564,46 +9591,67 @@ Ch4_PWMOn_:
 
 	cp	Reg2,FF
 	cpc	Reg3,FF
-	brne	Ch4_PWM
+	brne	Ch4_SetPWM
 
 Ch4_PWMMax:
-	andi	Reg0,~Ch4_CC_bm		; Disable PWM Output Compare
+	cbr	Reg0,(1<<Ch4_CC_bp)		; Disable PWM Output Compare
 
 	ldi	Reg1,(1<<PIN_PWM4)		; Pin PWM low
-	sts	PortCLR_PWM4,Reg1		;
-
-Ch4_PWM:
-	sts	Ch4_CC,Reg0			; Save CompareChannel Register
-
-	lds	Reg5,Ch4_PerH		; Get PWM Period
-	lds	Reg4,Ch4_PerL		;
-	rcall	Mul_16x16			; Adjust PWM to Period
+	sts	PortSET_PWM4,Reg1		; (inverted)
 
 Ch4_SetPWM:
-	sbrc	F_Parallel,Parallel
-	rjmp	End_Ch4_CalculatePWM
+	sts	Ch4_CC,Reg0			; Save CompareChannel Register
 
-	sbrc	F_BlockMF,BlockMF
-	rjmp	Ch4_SetPWMHF
-	sbrc	F_BlockLF,BlockLF
+	sts	Ch4_CCH,Reg3		; Save PWM
+	sts	Ch4_CCL,Reg2		;
+
+	ldi	Reg0,16			; Calculate 16 random values
+	mov	Reg9,Reg0
+
+Ch4_RandomLoop:
+	lds	Reg5,Ch4_PerH		; Get PWM Period
+	lds	Reg4,Ch4_PerL		;
+
+	ldi	Reg0,0x90
+	cp	Reg3,Reg0
+	brcc	Ch4_NoRandom
+	ld	Reg1,y+			; Subtract Random from Period
+	ld	Reg0,y+			;
+	sub	Reg4,Reg0			;
+	sbc	Reg5,Reg1			;
+Ch4_NoRandom:
+	ldi	Reg0,~0x03			;
+	and	Reg4,Reg0			;
+	st	z+,Reg4			; Save randomised PWM Period
+	st	z+,Reg5			;
+
+	ser	Reg1			; Enable 1250ns sooner
+	ldi	Reg0,(256-160)		;
+	add	Reg0,Reg4			;
+	adc	Reg1,Reg5			;
+	st	z+,Reg0			; Save EN_PWM
+	st	z+,Reg1			;
+
+	rcall	Mul_16x16			; Adjust PWM to Period
+
+	sbrs	F_BlockLF,BlockLF
+	rjmp	Ch4_SetPWMLF
+
+	st	z+,Reg2			; Set PWM LowFreq
+	st	z+,Reg3			;
+
+	sbrs	F_BlockMF,BlockMF
 	rjmp	Ch4_SetPWMMF
 
+	st	z+,Reg2			; Set PWM MidFreq
+	st	z+,Reg3			;
+
+	rjmp	Ch4_SetPWMHF
+
 Ch4_SetPWMLF:
-	lds	Reg7,Ch4_PerH		; Get PWM Period
-	lds	Reg6,Ch4_PerL		;
-	sub	Reg6,Reg2
-	sbc	Reg7,Reg3
-
-	ldi	Reg0,4
-	mov	Reg8,Reg0
-
-	cp	Reg6,Reg8
-	cpc	Reg7,Zero
-	brcc	Ch4_SetPWMLF_
-	mov	Reg6,Reg8
-Ch4_SetPWMLF_:
-	sts	Ch4_PWMLH,Reg7		; Set PWM LowFreq
-	sts	Ch4_PWMLL,Reg6		;
+	andi	Reg2,~0x03
+	st	z+,Reg2			; Set PWM LowFreq
+	st	z+,Reg3			;
 
 	lds	Reg5,Ch4_LFMFCompFactorH
 	lds	Reg4,Ch4_LFMFCompFactorL
@@ -9611,18 +9659,8 @@ Ch4_SetPWMLF_:
 	rcall	Mul_16x16
 
 Ch4_SetPWMMF:
-	lds	Reg7,Ch4_PerH		; Get PWM Period
-	lds	Reg6,Ch4_PerL		;
-	sub	Reg6,Reg2
-	sbc	Reg7,Reg3
-
-	cp	Reg6,Reg8
-	cpc	Reg7,Zero
-	brcc	Ch4_SetPWMMF_
-	mov	Reg6,Reg8
-Ch4_SetPWMMF_:
-	sts	Ch4_PWMMH,Reg7		; Set PWM MidFreq
-	sts	Ch4_PWMML,Reg6		;
+	st	z+,Reg2			; Set PWM MidFreq
+	st	z+,Reg3			;
 
 	lds	Reg5,Ch4_MFHFCompFactorH
 	lds	Reg4,Ch4_MFHFCompFactorL
@@ -9630,34 +9668,39 @@ Ch4_SetPWMMF_:
 	rcall	Mul_16x16
 
 Ch4_SetPWMHF:
-	lds	Reg7,Ch4_PerH		; Get PWM Period
-	lds	Reg6,Ch4_PerL		;
-	sub	Reg6,Reg2
-	sbc	Reg7,Reg3
-
-	cp	Reg6,Reg8
-	cpc	Reg7,Zero
-	brcc	Ch4_SetPWMHF_
-	mov	Reg6,Reg8
-Ch4_SetPWMHF_:
-
 	lds	Reg0,Ch4_DACH		; Compensate Risetime
-	sbrc	F_NoDAC,NoDAC		;
-	ser	Reg0			;
 	lds	Reg1,RiseTimeCh4		; Get Risetime in ns
 	com	Reg0			;
 	mul	Reg1,Reg0			;
-	lsr	R1			; 1Cycle=8ns (1/(32Mhz*4)=7.8)
+	lsr	R1			; 1Cycle=8ns (1/(32Mhz*4)=7.8ns)
 	lsr	R1			;
 	lsr	R1			;
-	sub	Reg6,R1			;
-	sbc	Reg7,Zero			;
+	add	Reg2,R1			;
+	adc	Reg3,Zero			;
 
-	sts	Ch4_PWMHH,Reg7		; Set PWM HighFreq
-	sts	Ch4_PWMHL,Reg6		;
+	st	z+,Reg2			; Set PWM HighFreq
+	st	z+,Reg3			;
+
+	dec	Reg9
+	breq	End_Ch4_CalculatePWM_
+
+	lds	Reg3,Ch4_CCH		; Retrieve PWM
+	lds	Reg2,Ch4_CCL		;
+	rjmp	Ch4_RandomLoop
+End_Ch4_CalculatePWM_:
+
+	cpi	yl,low(RandomTable+48*2)
+	ldi	Reg0,high(RandomTable+48*2)
+	cpc	yh,Reg0
+	brcs	End_Ch4_CalculatePWM
+
+	ldi	yh,high(RandomTable)
+	ldi	yl,low(RandomTable)
 End_Ch4_CalculatePWM:
 
-End_CalculatePWM:
+	sts	Tmp_yh,yh
+	sts	Tmp_yl,yl
+
 	cbr	F_PWMLock,(1<<PWMLock)		; Clear Flag: PWMLock	
 	ret
 
@@ -9936,19 +9979,16 @@ END_Div_24_24:
 ;* ------------------------------------------------------------------------
 
 Mul_8x16:
-	push	Reg1			; Save 1L
+	push	Reg0
+	mul	Reg1,Reg0
+	movw	Reg1:Reg0,R1:R0
 
-	mul	Reg2,Reg0			; Multiply 1H with 2
-	mov	Reg1,R0			; copy to MSW Result
-	mov	Reg2,R1			;
-
-	pop	R0			; Retrieve 1L
-
-	mul	R0,Reg0	 		; Multiply 1L with 2
-	mov	Reg0,R0 			; Add to Result
-	add	Reg1,R1			;
-	adc	Reg2,Zero			;
-
+	pop	R0
+	mul	R0,Reg2
+	clr	Reg2
+	add	Reg1,R0
+	adc	Reg2,R1
+	
 	ret
 
 ;* ------------------------------------------------------------------------
@@ -9991,26 +10031,23 @@ Mul_8x24:
 ;* ------------------------------------------------------------------------
 
 Mul_16x16:
-	mov	Reg7,Reg3
-	mov	Reg6,Reg2
+	mul	Reg4,Reg2 			; Multiply LSBytes	
+	movw	Reg1:Reg0,R1:R0		;
 
-	mul	Reg5,Reg3 			; Multiply MSBytes
-	mov	Reg2,R0 			; copy to MSW Result
-	mov	Reg3,R1			;
+	mul	Reg5,Reg2 			; Multiply 1H with 2L
+	add	Reg1,R0			; C== 0!
+	mov	Reg2,R1
 
-	mul	Reg4,Reg6 			; Multiply LSBytes
-	mov	Reg0,R0 			; copy to LSW Result
-	mov	Reg1,R1			;
+	mul	Reg4,Reg3 			; Multiply 1L with 2H
+	add	Reg1,R0
+	adc	Reg2,R1
+	mov	R0,Reg3
+	clr	Reg3
+	adc	Reg3,Zero
 
-	mul	Reg5,Reg6 			; Multiply 1H with 2L
-	add	Reg1,R0 			; Add to Result
-	adc	Reg2,R1			;
-	adc	Reg3,Zero 			;
-
-	mul	Reg4,Reg7 			; Multiply 1L with 2H
-	add	Reg1,R0 			; Add to Result
-	adc	Reg2,R1			;
-	adc	Reg3,Zero			;
+	mul	Reg5,R0 			; Multiply MSBytes
+	add	Reg2,R0
+	adc	Reg3,R1
 
 	ret
 
@@ -10241,39 +10278,35 @@ Init_PortB:
 	sts	PORTB_PIN2CTRL,Zero		;
 	sts	PORTB_PIN3CTRL,Zero		;
 
-	clr	Reg0			; Set pin-settings port B
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg0,0x0C			;
-	sts	PORTB_OUT,Reg0		;
+	sts	PORTB_OUT,Zero		; Set pin-settings port B
 	ldi	Reg0,0x0C			;
 	sts	PORTB_DIR,Reg0		;
 
 Init_PortC:
-	sts	PORTC_PIN0CTRL,Zero		;
+	sts	PORTC_PIN0CTRL,Reg1		; Invert PWM4
 	sts	PORTC_PIN1CTRL,Zero		;
 	sts	PORTC_PIN2CTRL,Zero		;
 	sts	PORTC_PIN3CTRL,Zero		;
-	sts	PORTC_PIN4CTRL,Zero		;
+	sts	PORTC_PIN4CTRL,Reg1		; Invert PWM2
 	sts	PORTC_PIN5CTRL,Zero		;
 	sts	PORTC_PIN6CTRL,Zero		;
 	sts	PORTC_PIN7CTRL,Zero		;
 
-	ldi	Reg0,0x11			; Set pin-settings port C 
-	sts	PORTC_OUT,Reg0		;
+	sts	PORTC_OUT,Zero		; Set pin-settings port C 
 	ldi	Reg0,0xFF			;
 	sts	PORTC_DIR,Reg0		;
 
 Init_PortD:
-	sts	PORTD_PIN0CTRL,Zero		;
-	sts	PORTD_PIN1CTRL,Reg1		;
+	sts	PORTD_PIN0CTRL,Reg1		; Invert PWM1
+	sts	PORTD_PIN1CTRL,Zero		;
 	sts	PORTD_PIN2CTRL,Zero		;
 	sts	PORTD_PIN3CTRL,Zero		;
-	sts	PORTD_PIN4CTRL,Zero		;
+	sts	PORTD_PIN4CTRL,Reg1		; Invert PWM3
 	sts	PORTD_PIN5CTRL,Zero		;
 	sts	PORTD_PIN6CTRL,Zero		;
 	sts	PORTD_PIN7CTRL,Zero		;
 
-	ldi	Reg0,0x1B			; Set pin-settings port D
+	ldi	Reg0,0x08			; Set pin-settings port D
 	sts	PORTD_OUT,Reg0		;
 	ldi	Reg0,0xFB			;
 	sts	PORTD_DIR,Reg0		;
@@ -10554,6 +10587,9 @@ Init_PWMtimers_:
 ;* ------------------------------------------------------------------------
 
 Init_TimerD0:				; TimerD0 is used for PWM1
+	ldi	yh,high(Ch1_PWM_Table)
+	ldi	yl,low(Ch1_PWM_Table)
+
 	sts	TCD0_INTCTRLA,Zero		; Disable all Interrupts
 	sts	TCD0_INTCTRLB,Zero		;
 
@@ -10564,16 +10600,14 @@ Init_TimerD0:				; TimerD0 is used for PWM1
 	sts	TCD0_CNT,Reg0		;
 	sts	TCD0_CNT+1,Zero		; 
 
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency1)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency1));
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency1))
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency1))
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency));
 	sts	TCD0_PERBUF,Reg0		;
 	sts	TCD0_PERBUF+1,Reg1		;
 	sts	TCD0_PER,Reg0		;
 	sts	TCD0_PER+1,Reg1		;
+	st	y+,Reg0
+	st	y+,Reg1
 
 	sts	TCD0_CCA,Zero		; Reset Timer CompareA Register 
 	sts	TCD0_CCA+1,Zero		;
@@ -10597,8 +10631,8 @@ Init_TimerD0:				; TimerD0 is used for PWM1
 	ori	Reg0,HIRES_HREN0_bm		;
 	sts	HIRESD_CTRLA,Reg0		;
 
-	ldi	Reg0,TC0_OVFINTLVL1_bm		; Enable MidLevel Overflow Interrupt 
-	sts	TCD0_INTCTRLA,Reg0		;
+	ldi	Reg0,TC0_CCAINTLVL1_bm|TC0_CCBINTLVL1_bm|TC0_CCBINTLVL0_bm
+	sts	TCD0_INTCTRLB,Reg0
 
 	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Load Timer/Counter Control RegisterA with CK/1 clock input
 	sbrs	F_Parallel,Parallel
@@ -10615,6 +10649,9 @@ Init_TimerD0:				; TimerD0 is used for PWM1
 	ret
 
 Init_TimerC1:				; TimerC1 is used for PWM2
+	ldi	yh,high(Ch2_PWM_Table)
+	ldi	yl,low(Ch2_PWM_Table)
+
 	sts	TCC1_INTCTRLA,Zero		; Disable all Interrupts
 	sts	TCC1_INTCTRLB,Zero		;
 
@@ -10624,28 +10661,14 @@ Init_TimerC1:				; TimerC1 is used for PWM2
 	sts	TCC1_CNT,Zero		; Reset Timer Counter Register 
 	sts	TCC1_CNT+1,Zero		; 
 
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency2)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency2));
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency2))
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency2))
-
-	sbrs	F_Parallel,Parallel
-	rjmp	Init_TimerC1_
-
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency1)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency1));
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency1))
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency1))
-
-Init_TimerC1_:
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency));
 	sts	TCC1_PERBUF,Reg0		;
 	sts	TCC1_PERBUF+1,Reg1		;
 	sts	TCC1_PER,Reg0		;
 	sts	TCC1_PER+1,Reg1		;
+	st	y+,Reg0
+	st	y+,Reg1
 
 	sts	TCC1_CCA,Zero		; Reset Timer CompareA Register 
 	sts	TCC1_CCA+1,Zero		;
@@ -10663,10 +10686,7 @@ Init_TimerC1_:
 	ori	Reg0,HIRES_HREN1_bm		;
 	sts	HIRESC_CTRLA,Reg0		;
 
-	ldi	Reg0,TC1_OVFINTLVL1_bm		; Enable MidLevel Overflow Interrupt 
-	sts	TCC1_INTCTRLA,Reg0		;
-
-	ldi	Reg0,TC1_CCBINTLVL1_bm|TC1_CCBINTLVL0_bm
+	ldi	Reg0,TC1_CCAINTLVL1_bm|TC1_CCBINTLVL1_bm|TC1_CCBINTLVL0_bm
 	sts	TCC1_INTCTRLB,Reg0
 
 	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Load Timer/Counter Control RegisterA with CK/1 clock input
@@ -10685,6 +10705,9 @@ Init_TimerC1_:
 ;* ------------------------------------------------------------------------
 
 Init_TimerD1:				; TimerD1 is used for PWM3
+	ldi	yh,high(Ch3_PWM_Table)
+	ldi	yl,low(Ch3_PWM_Table)
+
 	sts	TCD1_INTCTRLA,Zero		; Disable all Interrupts
 	sts	TCD1_INTCTRLB,Zero		;
 
@@ -10695,16 +10718,14 @@ Init_TimerD1:				; TimerD1 is used for PWM3
 	sts	TCD1_CNT,Reg0		;
 	sts	TCD1_CNT+1,Zero		; 
 
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency3)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency3));
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency3))
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency3))
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency));
 	sts	TCD1_PERBUF,Reg0		;
 	sts	TCD1_PERBUF+1,Reg1		;
 	sts	TCD1_PER,Reg0		;
 	sts	TCD1_PER+1,Reg1		;
+	st	y+,Reg0
+	st	y+,Reg1
 
 	sts	TCD1_CCA,Zero		; Reset Timer CompareA Register 
 	sts	TCD1_CCA+1,Zero		;
@@ -10722,10 +10743,7 @@ Init_TimerD1:				; TimerD1 is used for PWM3
 	ori	Reg0,HIRES_HREN1_bm		;
 	sts	HIRESD_CTRLA,Reg0		;
 
-	ldi	Reg0,TC1_OVFINTLVL1_bm		; Enable MidLevel Overflow Interrupt 
-	sts	TCD1_INTCTRLA,Reg0		;
-
-	ldi	Reg0,TC1_CCBINTLVL1_bm|TC1_CCBINTLVL0_bm
+	ldi	Reg0,TC1_CCAINTLVL1_bm|TC1_CCBINTLVL1_bm|TC1_CCBINTLVL0_bm
 	sts	TCD1_INTCTRLB,Reg0
 
 	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Load Timer/Counter Control RegisterA with CK/1 clock input
@@ -10742,6 +10760,9 @@ Init_TimerD1:				; TimerD1 is used for PWM3
 ;* ------------------------------------------------------------------------
 
 Init_TimerC0:				; TimerC0 is used for PWM4
+	ldi	yh,high(Ch4_PWM_Table)
+	ldi	yl,low(Ch4_PWM_Table)
+
 	sts	TCC0_INTCTRLA,Zero		; Disable all Interrupts
 	sts	TCC0_INTCTRLB,Zero		;
 
@@ -10751,28 +10772,14 @@ Init_TimerC0:				; TimerC0 is used for PWM4
 	sts	TCC0_CNT,Zero		; Reset Timer Counter Register 
 	sts	TCC0_CNT+1,Zero		; 
 
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency4)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency4));
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency4))
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency4))
-
-	sbrs	F_Parallel,Parallel
-	rjmp	Init_TimerC0_
-
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency3)); Set PWM Period for Low Frequency
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency3));
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_MinFrequency3))
-	sbrc	F_NoDAC,NoDAC
-	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency3))
-
-Init_TimerC0_:
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency));
 	sts	TCC0_PERBUF,Reg0		;
 	sts	TCC0_PERBUF+1,Reg1		;
 	sts	TCC0_PER,Reg0		;
 	sts	TCC0_PER+1,Reg1		;
+	st	y+,Reg0
+	st	y+,Reg1
 
 	sts	TCC0_CCA,Zero		; Reset Timer CompareA Register 
 	sts	TCC0_CCA+1,Zero		;
@@ -10796,10 +10803,7 @@ Init_TimerC0_:
 	ori	Reg0,HIRES_HREN0_bm		;
 	sts	HIRESC_CTRLA,Reg0		;
 
-	ldi	Reg0,TC0_OVFINTLVL1_bm		; Enable MidLevel Overflow Interrupt 
-	sts	TCC0_INTCTRLA,Reg0		;
-
-	ldi	Reg0,TC0_CCBINTLVL1_bm|TC0_CCBINTLVL0_bm
+	ldi	Reg0,TC0_CCAINTLVL1_bm|TC0_CCBINTLVL1_bm|TC0_CCBINTLVL0_bm
 	sts	TCC0_INTCTRLB,Reg0
 
 	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Load Timer/Counter Control RegisterA with CK/1 clock input
@@ -10823,9 +10827,6 @@ Init_DAC:
 	sts	DACB_CH1DATA,Zero
 	sts	DACB_CH1DATA+1,Zero
 
-	sbrc	F_NoDAC,NoDAC
-	rjmp	Init_DAC_NoDAC
-
 	ldi	Reg0,DAC_CH1EN_bm|DAC_CH0EN_bm|DAC_ENABLE_bm; Enable DAC's
 	sts	DACB_CTRLA,Reg0		;
 
@@ -10834,13 +10835,6 @@ Init_DAC:
 
 	ldi	Reg0,DAC_LEFTADJ_bm|DAC_REFSEL0_bm	; Set Reference to AVCC & LeftAdjust
 	sts	DACB_CTRLC,Reg0		;
-
-	ret
-
-Init_DAC_NoDAC:
-	sts	DACB_CTRLA,Zero		;
-	sts	DACB_CTRLB,Zero		;
-	sts	DACB_CTRLC,Zero		;
 
 	ret
 
@@ -12136,7 +12130,7 @@ Write_LogPage_:
 	rcall	WriteEEPROMLastByte		; Store data
 
 	ret
-	
+
 ;* ------------------------------------------------------------------------
 ;*  Function  :WriteEEPROMByte
 ;*  Purpose   :Write single byte to EEPROM
@@ -12971,7 +12965,6 @@ END_TimerE0:
 	pop	Reg0
 	out	CPU_SREG,Reg0
 	pop	Reg0
-
 	reti
 
 ;* ------------------------------------------------------------------------
@@ -12982,8 +12975,9 @@ END_TimerE0:
 ;*  Returns   :-
 ;* ------------------------------------------------------------------------
 
-USART_RX:	
-	in	TmpSREG,CPU_SREG
+USART_RX:
+	push	Reg0
+	in	Reg0,CPU_SREG
 	push	Reg0
 
 	sbrs	F_IZILink,IZILink		; If set, IZI-Link mode
@@ -13272,8 +13266,8 @@ USART_IZI_End:
 	pop	Reg2
 	pop	Reg1
 	pop	Reg0
-	out	CPU_SREG,TmpSREG
-
+	out	CPU_SREG,Reg0
+	pop	Reg0
 	reti
 
 USART_DMX:
@@ -13359,7 +13353,8 @@ USART_DMX_Stop:
 
 USART_DMXEnd:
 	pop	Reg0
-	out	CPU_SREG,TmpSREG
+	out	CPU_SREG,Reg0
+	pop	Reg0
 
 	reti
 
@@ -13774,700 +13769,792 @@ CalculateAvg16:
 	ret
 
 ;* ------------------------------------------------------------------------
-;*  Function  :TimerD0_OVF - MidLevel
+;*  Function  :TimerD0_CCA - MidLevel
 ;*  Purpose   :Ch1 PWM Output Timers
 ;*  Arguments :-
-;*  Uses      :-
+;*  Uses      :TmpRegM1, TmpRegM2
 ;*  Returns   :-
 ;* ------------------------------------------------------------------------
 
-TimerD0_OVF:
+TimerD0_CCA:
+	lds	TmpRegM1,PIN_PWM1En_Clr
+	sts	PortCLR_PWM1_EN,TmpRegM1
+
 	sbrc	F_PWMLock,PWMLock
 	reti
 
-	in	TmpSREG,CPU_SREG
-	push	Reg0
-	push	Reg1
+	in	TmpSRegM,CPU_SREG
+	push	yh
+	push	yl
 
 ;* ------------------------------------------------------------------------
 ;*  Set Buck Capacitors:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,PWM1_CapsOff		; Switch Off selected Buck Timer Caps
-	sts	PortCLR_Caps1,Reg0		;
-	lds	Reg0,PWM1_CapsOn		; Switch On selected Buck Timer Caps
-	sts	PortSET_Caps1,Reg0		;
-
-;* ------------------------------------------------------------------------
-;*  Set PWM Period:
-;* ------------------------------------------------------------------------
-
-	lds	Reg0,Ch1_PerL		; Set Period Register
-	lds	Reg1,Ch1_PerH		;
-	sts	TCD0_PERBUF,Reg0		;
-	sts	TCD0_PERBUF+1,Reg1		;
+	lds	TmpRegM1,PWM1_CapsOff		; Switch Off selected Buck Timer Caps
+	sts	PortCLR_Caps1,TmpRegM1		;
+	lds	TmpRegM1,PWM1_CapsOn		; Switch On selected Buck Timer Caps
+	sts	PortSET_Caps1,TmpRegM1		;
 
 ;* ------------------------------------------------------------------------
 ;*  PWM for Capacitor Switching:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,PWM1_Count		; Increment PWM_Counter
-	inc	Reg0			;
+	lds	yl,PWM1_Count		; Increment PWM_Counter
+	inc	yl			;
 	brne	PWM1_CountOk
-	inc	Reg0
+	inc	yl
 PWM1_CountOk:
-	sts	PWM1_Count,Reg0		; Store Counter
+	sts	PWM1_Count,yl		; Store Counter
+
+PWM1_Freq:
+	andi	yl,0x0F
+	brne	PWM1_SetPWM
+
+	sbrc	F_EnableLF1,EnableLF1
+	rjmp	PWM1_FreqLow
+
+	sbrc	F_EnableMF1,EnableMF1
+	rjmp	PWM1_FreqMid
+
+PWM1_FreqHigh:
+	sts	PWM1_CompML,Zero		; Set ML Compare Value 0
+
+	lds	TmpRegM1,PWM1_CompHM		; Decrement HM Compare Value until 0
+	dec	TmpRegM1			;
+	cpse	TmpRegM1,FF			;
+	sts	PWM1_CompHM,TmpRegM1		;
+
+	rjmp	PWM1_SetPWM
+
+PWM1_FreqMid:
+	lds	TmpRegM1,PWM1_CompML		; Decrement ML Compare Value until 0
+	dec	TmpRegM1			;
+	cpse	TmpRegM1,FF			;
+	sts	PWM1_CompML,TmpRegM1		;
+
+	lds	TmpRegM1,PWM1_CompHM		; Increment HM Compare Value until 255
+	inc	TmpRegM1			;
+	breq	PWM1_SetPWM			;
+	sts	PWM1_CompHM,TmpRegM1		;
+
+	rjmp	PWM1_SetPWM
+
+PWM1_FreqLow:
+	sts	PWM1_CompHM,FF		; Set HM Compare Value 255
+
+	lds	TmpRegM1,PWM1_CompML		; Increment ML Compare Value until 255
+	inc	TmpRegM1			;
+	breq	PWM1_SetPWM			;
+	sts	PWM1_CompML,TmpRegM1		;
+
+;* ------------------------------------------------------------------------
+;*  Set PWM:
+;* ------------------------------------------------------------------------
+PWM1_SetPWM:
+	lds	yh,Ch1_yh
+	lds	yl,Ch1_yl
+
+;* ------------------------------------------------------------------------
+;*  Set PWM Period:
+;* ------------------------------------------------------------------------
+
+	ld	TmpRegM1,y+			; Set Period Register
+	ld	TmpRegM2,y+			;
+	sts	TCD0_PERBUF,TmpRegM1		;
+	sts	TCD0_PERBUF+1,TmpRegM2		;
+
+;* ------------------------------------------------------------------------
+;*  Set En_PWM:
+;* ------------------------------------------------------------------------
+
+	ld	TmpRegM1,y+			; Set CCB Register
+	ld	TmpRegM2,y+			;
+	sts	TCD0_CCBBUF,TmpRegM1		;
+	sts	TCD0_CCBBUF+1,TmpRegM2		;
+
+;* ------------------------------------------------------------------------
+;*  Set Buck Capacitors for next Cycle & PWM Registers:
+;* ------------------------------------------------------------------------
 
 	sbrs	F_EnableHFim1,EnableHFim1	; Go to HF Immediately
-	rjmp	PWM1_Freq
+	rjmp	PWM1
 
 	sts	PWM1_CompML,Zero		; Set ML Compare Value 0
 	sts	PWM1_CompHM,Zero		; Set HM Compare Value 0
 	rjmp	PWM1_HF
 
-PWM1_Freq:
-	andi	Reg0,0x0F
-	brne	PWM1_SetPWM
-
-	sbrs	F_EnableMF1,EnableMF1
-	rjmp	PWM1_FreqHigh
-
-	sbrs	F_EnableLF1,EnableLF1
-	rjmp	PWM1_FreqMid
-
-PWM1_FreqLow:
-	sts	PWM1_CompHM,FF		; Set HM Compare Value 255
-
-	lds	Reg0,PWM1_CompML		; Increment ML Compare Value until 255
-	inc	Reg0			;
-	breq	PWM1_SetPWM			;
-	sts	PWM1_CompML,Reg0		;
-
-	rjmp	PWM1_SetPWM
-
-PWM1_FreqMid:
-	lds	Reg0,PWM1_CompML		; Decrement ML Compare Value until 0
-	dec	Reg0			;
-	cpse	Reg0,FF			;
-	sts	PWM1_CompML,Reg0		;
-
-	lds	Reg0,PWM1_CompHM		; Increment HM Compare Value until 255
-	inc	Reg0			;
-	breq	PWM1_SetPWM			;
-	sts	PWM1_CompHM,Reg0		;
-
-	rjmp	PWM1_SetPWM
-
-PWM1_FreqHigh:
-	sts	PWM1_CompML,Zero		; Set ML Compare Value 0
-
-	lds	Reg0,PWM1_CompHM		; Decrement HM Compare Value until 0
-	dec	Reg0			;
-	cpse	Reg0,FF			;
-	sts	PWM1_CompHM,Reg0		;
-
-;* ------------------------------------------------------------------------
-;*  Set Buck Capacitors for next Cycle & PWM Registers:
-;* ------------------------------------------------------------------------
-
-PWM1_SetPWM:
-	lds	Reg0,PWM1_Count
-	lds	Reg1,PWM1_CompHM
-	cp	Reg1,Reg0
+PWM1:
+	lds	TmpRegM1,PWM1_Count
+	lds	TmpRegM2,PWM1_CompHM
+	cp	TmpRegM2,TmpRegM1
 	brcs	PWM1_HF
 
 PWM1_MF:
-	lds	Reg1,PWM1_CompML
-	cp	Reg1,Reg0
+	lds	TmpRegM2,PWM1_CompML
+	cp	TmpRegM2,TmpRegM1
 	brcc	PWM1_LF
 
-	lds	Reg0,PWM1_FreqCapsOffMF		; Get Buck Timer Caps Pins On and Off
-	sts	PWM1_CapsOff,Reg0		; Set Buck Timer Caps for next Cycle
-	lds	Reg0,PWM1_FreqCapsOnMF		;
-	sts	PWM1_CapsOn,Reg0		;
+	lds	TmpRegM1,PWM1_FreqCapsOffMF	; Get Buck Timer Caps Pins On and Off
+	sts	PWM1_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
+	lds	TmpRegM1,PWM1_FreqCapsOnMF	;
+	sts	PWM1_CapsOn,TmpRegM1		;
 
-	lds	Reg0,Ch1_PWMML		; Get PWM Compare
-	lds	Reg1,Ch1_PWMMH		;
+	adiw	yh:yl,2			; Get PWM Compare
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
+	adiw	yh:yl,2			;
 
 	rjmp	End_SetPWM1
 
 PWM1_LF:
-	lds	Reg0,PWM1_FreqCapsOffLF		; Get Buck Timer Caps Pins On and Off
-	sts	PWM1_CapsOff,Reg0		; Set Buck Timer Caps for next Cycle
-	lds	Reg0,PWM1_FreqCapsOnLF		;
-	sts	PWM1_CapsOn,Reg0		;
+	lds	TmpRegM1,PWM1_FreqCapsOffLF	; Get Buck Timer Caps Pins On and Off
+	sts	PWM1_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
+	lds	TmpRegM1,PWM1_FreqCapsOnLF	;
+	sts	PWM1_CapsOn,TmpRegM1		;
 
-	lds	Reg0,Ch1_PWMLL		; Get PWM Compare
-	lds	Reg1,Ch1_PWMLH		;
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
+	adiw	yh:yl,4			;
 
 	rjmp	End_SetPWM1
 
 PWM1_HF:
-	lds	Reg0,PWM1_FreqCapsOffHF		; Get Buck Timer Caps Pins On and Off
-	sts	PWM1_CapsOff,Reg0		; Set Buck Timer Caps for next Cycle
-	lds	Reg0,PWM1_FreqCapsOnHF		;
-	sts	PWM1_CapsOn,Reg0		;
+	lds	TmpRegM1,PWM1_FreqCapsOffHF	; Get Buck Timer Caps Pins On and Off
+	sts	PWM1_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
+	lds	TmpRegM1,PWM1_FreqCapsOnHF	;
+	sts	PWM1_CapsOn,TmpRegM1		;
 
-	lds	Reg0,Ch1_PWMHL		; Get PWM Compare
-	lds	Reg1,Ch1_PWMHH		;
+	adiw	yh:yl,4			; Get PWM Compare
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
 
 End_SetPWM1:
-	sts	TCD0_CCABUF,Reg0		;
-	sts	TCD0_CCABUF+1,Reg1		;
-
-	subi	Reg0,160			; Enable 1250ns sooner
-	sbci	Reg1,0			;
-	brcc	End_SetPWM1_		;
-	clr	Reg0			;
-	clr	Reg1			;
-End_SetPWM1_:				;
-	adiw	Reg1:Reg0,4			;
-	sts	TCD0_CCBBUF,Reg0		;
-	sts	TCD0_CCBBUF+1,Reg1		;
+	sts	TCD0_CCABUF,TmpRegM1		;
+	sts	TCD0_CCABUF+1,TmpRegM2		;
 
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,Ch1_CC			; Set Compare Channels
-	sts	TCD0_CTRLB,Reg0		;
+	lds	TmpRegM1,Ch1_CC		; Set Compare Channels
+	sts	TCD0_CTRLB,TmpRegM1		;
 
-	pop	Reg1
-	pop	Reg0
-	out	CPU_SREG,TmpSREG
+	sts	Ch1_yh,yh
+	sts	Ch1_yl,yl
+
+	cpi	yl,low(Ch1_PWM_Table+(16*10))
+	ldi	yl,high(Ch1_PWM_Table+(16*10))
+	cpc	yh,yl
+	brcs	PWM1_TableOk
+
+	ldi	yh,high(Ch1_PWM_Table)
+	ldi	yl,low(Ch1_PWM_Table)
+	sts	Ch1_yh,yh
+	sts	Ch1_yl,yl
+PWM1_TableOk:
+
+	pop	yl
+	pop	yh
+	out	CPU_SREG,TmpSRegM
 
 	reti
 
 ;* ------------------------------------------------------------------------
-;*  Function  :TimerC1_OVF - MidLevel
+;*  Function  :TimerC1_CCA - MidLevel
 ;*  Purpose   :Ch2 PWM Output Timers
 ;*  Arguments :-
-;*  Uses      :-
+;*  Uses      :TmpRegM1, TmpRegM2
 ;*  Returns   :-
 ;* ------------------------------------------------------------------------
 
-TimerC1_OVF:
-	in	TmpSREG,CPU_SREG
-	push	Reg0
-
-	lds	Reg0,PIN_PWM2En_Clr
+TimerC1_CCA:
+	lds	TmpRegM1,PIN_PWM2En_Clr
 	sbrs	F_PCB_V03,PCB_V03
-	sts	PortCLR_PWM2_ENa,Reg0
+	sts	PortCLR_PWM2_ENa,TmpRegM1
 	sbrc	F_PCB_V03,PCB_V03
-	sts	PortCLR_PWM2_ENb,Reg0
+	sts	PortCLR_PWM2_ENb,TmpRegM1
 
 	sbrc	F_PWMLock,PWMLock
-	rjmp	End_TimerC1_OVF
+	reti
 
-	push	Reg1
+	in	TmpSRegM,CPU_SREG
+	push	yh
+	push	yl
 
 ;* ------------------------------------------------------------------------
 ;*  Set Buck Capacitors:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,PWM2_CapsOff		; Switch Off selected Buck Timer Caps
-	sts	PortCLR_Caps2,Reg0		;
-	lds	Reg0,PWM2_CapsOn		; Switch On selected Buck Timer Caps
-	sts	PortSET_Caps2,Reg0		;
-
-;* ------------------------------------------------------------------------
-;*  Set PWM Period:
-;* ------------------------------------------------------------------------
-
-	lds	Reg0,Ch2_PerL		; Set Period Register
-	lds	Reg1,Ch2_PerH		;
-	sts	TCC1_PERBUF,Reg0		;
-	sts	TCC1_PERBUF+1,Reg1		;
+	lds	TmpRegM1,PWM2_CapsOff		; Switch Off selected Buck Timer Caps
+	sts	PortCLR_Caps2,TmpRegM1		;
+	lds	TmpRegM1,PWM2_CapsOn		; Switch On selected Buck Timer Caps
+	sts	PortSET_Caps2,TmpRegM1		;
 
 ;* ------------------------------------------------------------------------
 ;*  PWM for Capacitor Switching:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,PWM2_Count
-	sbrc	F_Parallel,Parallel
-	rjmp	PWM2_CountOk
-	
-	lds	Reg0,PWM2_Count		; Increment PWM_Counter
-	inc	Reg0			;
+	lds	yl,PWM2_Count		; Increment PWM_Counter
+	inc	yl			;
 	brne	PWM2_CountOk
-	inc	Reg0
+	inc	yl
 PWM2_CountOk:
-	sts	PWM2_Count,Reg0		; Store Counter
+	sts	PWM2_Count,yl		; Store Counter
+
+PWM2_Freq:
+	andi	yl,0x0F
+	brne	PWM2_SetPWM
+
+	sbrc	F_EnableLF2,EnableLF2
+	rjmp	PWM2_FreqLow
+
+	sbrc	F_EnableMF2,EnableMF2
+	rjmp	PWM2_FreqMid
+
+PWM2_FreqHigh:
+	sts	PWM2_CompML,Zero		; Set ML Compare Value 0
+
+	lds	TmpRegM1,PWM2_CompHM		; Decrement HM Compare Value until 0
+	dec	TmpRegM1			;
+	cpse	TmpRegM1,FF			;
+	sts	PWM2_CompHM,TmpRegM1		;
+
+	rjmp	PWM2_SetPWM
+
+PWM2_FreqMid:
+	lds	TmpRegM1,PWM2_CompML		; Decrement ML Compare Value until 0
+	dec	TmpRegM1			;
+	cpse	TmpRegM1,FF			;
+	sts	PWM2_CompML,TmpRegM1		;
+
+	lds	TmpRegM1,PWM2_CompHM		; Increment HM Compare Value until 255
+	inc	TmpRegM1			;
+	breq	PWM2_SetPWM			;
+	sts	PWM2_CompHM,TmpRegM1		;
+
+	rjmp	PWM2_SetPWM
+
+PWM2_FreqLow:
+	sts	PWM2_CompHM,FF		; Set HM Compare Value 255
+
+	lds	TmpRegM1,PWM2_CompML		; Increment ML Compare Value until 255
+	inc	TmpRegM1			;
+	breq	PWM2_SetPWM			;
+	sts	PWM2_CompML,TmpRegM1		;
+
+;* ------------------------------------------------------------------------
+;*  Set PWM:
+;* ------------------------------------------------------------------------
+PWM2_SetPWM:
+	lds	yh,Ch2_yh
+	lds	yl,Ch2_yl
+
+;* ------------------------------------------------------------------------
+;*  Set PWM Period:
+;* ------------------------------------------------------------------------
+
+	ld	TmpRegM1,y+			; Set Period Register
+	ld	TmpRegM2,y+			;
+	sts	TCC1_PERBUF,TmpRegM1		;
+	sts	TCC1_PERBUF+1,TmpRegM2		;
+
+;* ------------------------------------------------------------------------
+;*  Set En_PWM:
+;* ------------------------------------------------------------------------
+
+	ld	TmpRegM1,y+			; Set CCB Register
+	ld	TmpRegM2,y+			;
+	sts	TCC1_CCBBUF,TmpRegM1		;
+	sts	TCC1_CCBBUF+1,TmpRegM2		;
+
+;* ------------------------------------------------------------------------
+;*  Set Buck Capacitors for next Cycle & PWM Registers:
+;* ------------------------------------------------------------------------
 
 	sbrs	F_EnableHFim2,EnableHFim2	; Go to HF Immediately
-	rjmp	PWM2_Freq
+	rjmp	PWM2
 
 	sts	PWM2_CompML,Zero		; Set ML Compare Value 0
 	sts	PWM2_CompHM,Zero		; Set HM Compare Value 0
 	rjmp	PWM2_HF
 
-PWM2_Freq:
-	andi	Reg0,0x0F
-	brne	PWM2_SetPWM
-
-	sbrs	F_EnableMF2,EnableMF2
-	rjmp	PWM2_FreqHigh
-
-	sbrs	F_EnableLF2,EnableLF2
-	rjmp	PWM2_FreqMid
-
-PWM2_FreqLow:
-	sts	PWM2_CompHM,FF		; Set HM Compare Value 255
-
-	lds	Reg0,PWM2_CompML		; Increment ML Compare Value until 255
-	inc	Reg0			;
-	breq	PWM2_SetPWM			;
-	sts	PWM2_CompML,Reg0		;
-
-	rjmp	PWM2_SetPWM
-
-PWM2_FreqMid:
-	lds	Reg0,PWM2_CompML		; Decrement ML Compare Value until 0
-	dec	Reg0			;
-	cpse	Reg0,FF			;
-	sts	PWM2_CompML,Reg0		;
-
-	lds	Reg0,PWM2_CompHM		; Increment HM Compare Value until 255
-	inc	Reg0			;
-	breq	PWM2_SetPWM			;
-	sts	PWM2_CompHM,Reg0		;
-
-	rjmp	PWM2_SetPWM
-
-PWM2_FreqHigh:
-	sts	PWM2_CompML,Zero		; Set ML Compare Value 0
-
-	lds	Reg0,PWM2_CompHM		; Decrement HM Compare Value until 0
-	dec	Reg0			;
-	cpse	Reg0,FF			;
-	sts	PWM2_CompHM,Reg0		;
-
-;* ------------------------------------------------------------------------
-;*  Set Buck Capacitors for next Cycle & PWM Registers:
-;* ------------------------------------------------------------------------
-
-PWM2_SetPWM:
-	lds	Reg0,PWM2_Count
-	lds	Reg1,PWM2_CompHM
-	cp	Reg1,Reg0
+PWM2:
+	lds	TmpRegM1,PWM2_Count
+	lds	TmpRegM2,PWM2_CompHM
+	cp	TmpRegM2,TmpRegM1
 	brcs	PWM2_HF
 
 PWM2_MF:
-	lds	Reg1,PWM2_CompML
-	cp	Reg1,Reg0
+	lds	TmpRegM2,PWM2_CompML
+	cp	TmpRegM2,TmpRegM1
 	brcc	PWM2_LF
 
-	lds	Reg0,PWM2_FreqCapsOffMF		; Get Buck Timer Caps Pins On and Off
-	sts	PWM2_CapsOff,Reg0		; Set Buck Timer Caps for next Cycle
-	lds	Reg0,PWM2_FreqCapsOnMF		;
-	sts	PWM2_CapsOn,Reg0		;
+	lds	TmpRegM1,PWM2_FreqCapsOffMF	; Get Buck Timer Caps Pins On and Off
+	sts	PWM2_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
+	lds	TmpRegM1,PWM2_FreqCapsOnMF	;
+	sts	PWM2_CapsOn,TmpRegM1		;
 
-	lds	Reg0,Ch2_PWMML		; Get PWM Compare
-	lds	Reg1,Ch2_PWMMH		;
+	adiw	yh:yl,2			; Get PWM Compare
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
+	adiw	yh:yl,2			;
 
 	rjmp	End_SetPWM2
 
 PWM2_LF:
-	lds	Reg0,PWM2_FreqCapsOffLF		; Get Buck Timer Caps Pins On and Off
-	sts	PWM2_CapsOff,Reg0		; Set Buck Timer Caps for next Cycle
-	lds	Reg0,PWM2_FreqCapsOnLF		;
-	sts	PWM2_CapsOn,Reg0		;
+	lds	TmpRegM1,PWM2_FreqCapsOffLF	; Get Buck Timer Caps Pins On and Off
+	sts	PWM2_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
+	lds	TmpRegM1,PWM2_FreqCapsOnLF	;
+	sts	PWM2_CapsOn,TmpRegM1		;
 
-	lds	Reg0,Ch2_PWMLL		; Get PWM Compare
-	lds	Reg1,Ch2_PWMLH		;
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
+	adiw	yh:yl,4			;
 
 	rjmp	End_SetPWM2
 
 PWM2_HF:
-	lds	Reg0,PWM2_FreqCapsOffHF		; Get Buck Timer Caps Pins On and Off
-	sts	PWM2_CapsOff,Reg0		; Set Buck Timer Caps for next Cycle
-	lds	Reg0,PWM2_FreqCapsOnHF		;
-	sts	PWM2_CapsOn,Reg0		;
+	lds	TmpRegM1,PWM2_FreqCapsOffHF	; Get Buck Timer Caps Pins On and Off
+	sts	PWM2_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
+	lds	TmpRegM1,PWM2_FreqCapsOnHF	;
+	sts	PWM2_CapsOn,TmpRegM1		;
 
-	lds	Reg0,Ch2_PWMHL		; Get PWM Compare
-	lds	Reg1,Ch2_PWMHH		;
+	adiw	yh:yl,4			; Get PWM Compare
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
 
 End_SetPWM2:
-	sts	TCC1_CCABUF,Reg0		;
-	sts	TCC1_CCABUF+1,Reg1		;
-
-	subi	Reg0,160			; Enable 1250ns sooner
-	sbci	Reg1,0			;
-	brcc	End_SetPWM2_		;
-	clr	Reg0			;
-	clr	Reg1			;
-End_SetPWM2_:				;
-	adiw	Reg1:Reg0,4			;
-	sts	TCC1_CCBBUF,Reg0		;
-	sts	TCC1_CCBBUF+1,Reg1		;
-
+	sts	TCC1_CCABUF,TmpRegM1		;
+	sts	TCC1_CCABUF+1,TmpRegM2		;
 
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,Ch2_CC			; Set Compare Channels
-	sts	TCC1_CTRLB,Reg0		;
+	lds	TmpRegM1,Ch2_CC		; Set Compare Channels
+	sts	TCC1_CTRLB,TmpRegM1		;
 
-	pop	Reg1
+	sts	Ch2_yh,yh
+	sts	Ch2_yl,yl
 
-End_TimerC1_OVF:
-	pop	Reg0
-	out	CPU_SREG,TmpSREG
+	cpi	yl,low(Ch2_PWM_Table+(16*10))
+	ldi	yl,high(Ch2_PWM_Table+(16*10))
+	cpc	yh,yl
+	brcs	PWM2_TableOk
+
+	ldi	yh,high(Ch2_PWM_Table)
+	ldi	yl,low(Ch2_PWM_Table)
+	sts	Ch2_yh,yh
+	sts	Ch2_yl,yl
+PWM2_TableOk:
+
+	pop	yl
+	pop	yh
+	out	CPU_SREG,TmpSRegM
 
 	reti
 
 ;* ------------------------------------------------------------------------
-;*  Function  :TimerD1_OVF - MidLevel
+;*  Function  :TimerD1_CCA - MidLevel
 ;*  Purpose   :Ch3 PWM Output Timers
 ;*  Arguments :-
-;*  Uses      :-
+;*  Uses      :TmpRegM1, TmpRegM2
 ;*  Returns   :-
 ;* ------------------------------------------------------------------------
 
-TimerD1_OVF:
-	in	TmpSREG,CPU_SREG
-	push	Reg0
-
-	lds	Reg0,PIN_PWM3En_Clr
-	sts	PortCLR_PWM3_EN,Reg0
+TimerD1_CCA:
+	lds	TmpRegM1,PIN_PWM3En_Clr
+	sts	PortCLR_PWM3_EN,TmpRegM1
 
 	sbrc	F_PWMLock,PWMLock
-	rjmp	End_TimerD1_OVF
+	reti
 
-	push	Reg1
-		
+	in	TmpSRegM,CPU_SREG
+	push	yh
+	push	yl
+			
 ;* ------------------------------------------------------------------------
 ;*  Set Buck Capacitors:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,PWM3_CapsOff		; Switch Off selected Buck Timer Caps
-	sts	PortCLR_Caps3,Reg0		;
-	lds	Reg0,PWM3_CapsOn		; Switch On selected Buck Timer Caps
-	sts	PortSET_Caps3,Reg0		;
-
-;* ------------------------------------------------------------------------
-;*  Set PWM Period:
-;* ------------------------------------------------------------------------
-
-	lds	Reg0,Ch3_PerL		; Set Period Register
-	lds	Reg1,Ch3_PerH		;
-	sts	TCD1_PERBUF,Reg0		;
-	sts	TCD1_PERBUF+1,Reg1		;
+	lds	TmpRegM1,PWM3_CapsOff		; Switch Off selected Buck Timer Caps
+	sts	PortCLR_Caps3,TmpRegM1		;
+	lds	TmpRegM1,PWM3_CapsOn		; Switch On selected Buck Timer Caps
+	sts	PortSET_Caps3,TmpRegM1		;
 
 ;* ------------------------------------------------------------------------
 ;*  PWM for Capacitor Switching:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,PWM3_Count		; Increment PWM_Counter
-	inc	Reg0
+	lds	yl,PWM3_Count		; Increment PWM_Counter
+	inc	yl
 	brne	PWM3_CountOk
-	inc	Reg0
+	inc	yl
 PWM3_CountOk:
-	sts	PWM3_Count,Reg0		; Store Counter
+	sts	PWM3_Count,yl		; Store Counter
+
+PWM3_Freq:
+	andi	yl,0x0F
+	brne	PWM3_SetPWM
+
+	sbrc	F_EnableLF3,EnableLF3
+	rjmp	PWM3_FreqLow
+
+	sbrc	F_EnableMF3,EnableMF3
+	rjmp	PWM3_FreqMid
+
+PWM3_FreqHigh:
+	sts	PWM3_CompML,Zero		; Set ML Compare Value 0
+
+	lds	TmpRegM1,PWM3_CompHM		; Decrement HM Compare Value until 0
+	dec	TmpRegM1			;
+	cpse	TmpRegM1,FF			;
+	sts	PWM3_CompHM,TmpRegM1		;
+
+	rjmp	PWM3_SetPWM
+
+PWM3_FreqMid:
+	lds	TmpRegM1,PWM3_CompML		; Decrement ML Compare Value until 0
+	dec	TmpRegM1			;
+	cpse	TmpRegM1,FF			;
+	sts	PWM3_CompML,TmpRegM1		;
+
+	lds	TmpRegM1,PWM3_CompHM		; Increment HM Compare Value until 255
+	inc	TmpRegM1			;
+	breq	PWM3_SetPWM			;
+	sts	PWM3_CompHM,TmpRegM1		;
+	
+	rjmp	PWM3_SetPWM
+
+PWM3_FreqLow:
+	sts	PWM3_CompHM,FF		; Set HM Compare Value 255
+
+	lds	TmpRegM1,PWM3_CompML		; Increment ML Compare Value until 255
+	inc	TmpRegM1			;
+	breq	PWM3_SetPWM			;
+	sts	PWM3_CompML,TmpRegM1		;
+
+;* ------------------------------------------------------------------------
+;*  Set PWM:
+;* ------------------------------------------------------------------------
+PWM3_SetPWM:
+	lds	yh,Ch3_yh
+	lds	yl,Ch3_yl
+
+;* ------------------------------------------------------------------------
+;*  Set PWM Period:
+;* ------------------------------------------------------------------------
+
+	ld	TmpRegM1,y+			; Set Period Register
+	ld	TmpRegM2,y+			;
+	sts	TCD1_PERBUF,TmpRegM1		;
+	sts	TCD1_PERBUF+1,TmpRegM2		;
+
+;* ------------------------------------------------------------------------
+;*  Set En_PWM:
+;* ------------------------------------------------------------------------
+
+	ld	TmpRegM1,y+			; Set CCB Register
+	ld	TmpRegM2,y+			;
+	sts	TCD1_CCBBUF,TmpRegM1		;
+	sts	TCD1_CCBBUF+1,TmpRegM2		;
+
+;* ------------------------------------------------------------------------
+;*  Set Buck Capacitors for next Cycle & PWM Registers:
+;* ------------------------------------------------------------------------
 
 	sbrs	F_EnableHFim3,EnableHFim3	; Go to HF Immediately
-	rjmp	PWM3_Freq
+	rjmp	PWM3
 
 	sts	PWM3_CompML,Zero		; Set ML Compare Value 0
 	sts	PWM3_CompHM,Zero		; Set HM Compare Value 0
 	rjmp	PWM3_HF
 
-PWM3_Freq:
-	andi	Reg0,0x0F
-	brne	PWM3_SetPWM
-
-	sbrs	F_EnableMF3,EnableMF3
-	rjmp	PWM3_FreqHigh
-
-	sbrs	F_EnableLF3,EnableLF3
-	rjmp	PWM3_FreqMid
-
-PWM3_FreqLow:
-	sts	PWM3_CompHM,FF		; Set HM Compare Value 255
-
-	lds	Reg0,PWM3_CompML		; Increment ML Compare Value until 255
-	inc	Reg0			;
-	breq	PWM3_SetPWM			;
-	sts	PWM3_CompML,Reg0		;
-
-	rjmp	PWM3_SetPWM
-
-PWM3_FreqMid:
-	lds	Reg0,PWM3_CompML		; Decrement ML Compare Value until 0
-	dec	Reg0			;
-	cpse	Reg0,FF			;
-	sts	PWM3_CompML,Reg0		;
-
-	lds	Reg0,PWM3_CompHM		; Increment HM Compare Value until 255
-	inc	Reg0			;
-	breq	PWM3_SetPWM			;
-	sts	PWM3_CompHM,Reg0		;
-	
-	rjmp	PWM3_SetPWM
-
-PWM3_FreqHigh:
-	sts	PWM3_CompML,Zero		; Set ML Compare Value 0
-
-	lds	Reg0,PWM3_CompHM		; Decrement HM Compare Value until 0
-	dec	Reg0			;
-	cpse	Reg0,FF			;
-	sts	PWM3_CompHM,Reg0		;
-
-;* ------------------------------------------------------------------------
-;*  Set Buck Capacitors for next Cycle & PWM Registers:
-;* ------------------------------------------------------------------------
-
-PWM3_SetPWM:
-	lds	Reg0,PWM3_Count
-	lds	Reg1,PWM3_CompHM
-	cp	Reg1,Reg0
+PWM3:
+	lds	TmpRegM1,PWM3_Count
+	lds	TmpRegM2,PWM3_CompHM
+	cp	TmpRegM2,TmpRegM1
 	brcs	PWM3_HF
 
 PWM3_MF:
-	lds	Reg1,PWM3_CompML
-	cp	Reg1,Reg0
+	lds	TmpRegM2,PWM3_CompML
+	cp	TmpRegM2,TmpRegM1
 	brcc	PWM3_LF
 
-	lds	Reg0,PWM3_FreqCapsOffMF		; Get Buck Timer Caps Pins On and Off
-	sts	PWM3_CapsOff,Reg0		; Set Buck Timer Caps for next Cycle
-	lds	Reg0,PWM3_FreqCapsOnMF		;
-	sts	PWM3_CapsOn,Reg0		;
+	lds	TmpRegM1,PWM3_FreqCapsOffMF	; Get Buck Timer Caps Pins On and Off
+	sts	PWM3_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
+	lds	TmpRegM1,PWM3_FreqCapsOnMF	;
+	sts	PWM3_CapsOn,TmpRegM1		;
 
-	lds	Reg0,Ch3_PWMML		; Get PWM Compare
-	lds	Reg1,Ch3_PWMMH		;
+	adiw	yh:yl,2			; Get PWM Compare
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
+	adiw	yh:yl,2			;
 
 	rjmp	End_SetPWM3
 
 PWM3_LF:
-	lds	Reg0,PWM3_FreqCapsOffLF		; Get Buck Timer Caps Pins On and Off
-	sts	PWM3_CapsOff,Reg0		; Set Buck Timer Caps for next Cycle
-	lds	Reg0,PWM3_FreqCapsOnLF		;
-	sts	PWM3_CapsOn,Reg0		;
+	lds	TmpRegM1,PWM3_FreqCapsOffLF	; Get Buck Timer Caps Pins On and Off
+	sts	PWM3_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
+	lds	TmpRegM1,PWM3_FreqCapsOnLF	;
+	sts	PWM3_CapsOn,TmpRegM1		;
 
-	lds	Reg0,Ch3_PWMLL		; Get PWM Compare
-	lds	Reg1,Ch3_PWMLH		;
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
+	adiw	yh:yl,4			;
 
 	rjmp	End_SetPWM3
 
 PWM3_HF:
-	lds	Reg0,PWM3_FreqCapsOffHF		; Get Buck Timer Caps Pins On and Off
-	sts	PWM3_CapsOff,Reg0		; Set Buck Timer Caps for next Cycle
-	lds	Reg0,PWM3_FreqCapsOnHF		;
-	sts	PWM3_CapsOn,Reg0		;
+	lds	TmpRegM1,PWM3_FreqCapsOffHF	; Get Buck Timer Caps Pins On and Off
+	sts	PWM3_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
+	lds	TmpRegM1,PWM3_FreqCapsOnHF	;
+	sts	PWM3_CapsOn,TmpRegM1		;
 
-	lds	Reg0,Ch3_PWMHL		; Get PWM Compare
-	lds	Reg1,Ch3_PWMHH		;
+	adiw	yh:yl,4			;
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
 
 End_SetPWM3:
-	sts	TCD1_CCABUF,Reg0		;
-	sts	TCD1_CCABUF+1,Reg1		;
-
-	subi	Reg0,160			; Enable 1250ns sooner
-	sbci	Reg1,0			;
-	brcc	End_SetPWM3_		;
-	clr	Reg0			;
-	clr	Reg1			;
-End_SetPWM3_:				;
-	adiw	Reg1:Reg0,4			;
-	sts	TCD1_CCBBUF,Reg0		;
-	sts	TCD1_CCBBUF+1,Reg1		;
+	sts	TCD1_CCABUF,TmpRegM1		;
+	sts	TCD1_CCABUF+1,TmpRegM2		;
 
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,Ch3_CC			; Set Compare Channels
-	sts	TCD1_CTRLB,Reg0		;
+	lds	TmpRegM1,Ch3_CC		; Set Compare Channels
+	sts	TCD1_CTRLB,TmpRegM1		;
 
-	pop	Reg1
+	sts	Ch3_yh,yh
+	sts	Ch3_yl,yl
 
-End_TimerD1_OVF:
-	pop	Reg0
-	out	CPU_SREG,TmpSREG
+	cpi	yl,low(Ch3_PWM_Table+(16*10))
+	ldi	yl,high(Ch3_PWM_Table+(16*10))
+	cpc	yh,yl
+	brcs	PWM3_TableOk
+
+	ldi	yh,high(Ch3_PWM_Table)
+	ldi	yl,low(Ch3_PWM_Table)
+	sts	Ch3_yh,yh
+	sts	Ch3_yl,yl
+PWM3_TableOk:
+
+	pop	yl
+	pop	yh
+	out	CPU_SREG,TmpSRegM
 
 	reti
 
 ;* ------------------------------------------------------------------------
-;*  Function  :TimerC0_OVF - MidLevel
+;*  Function  :TimerC0_CCA - MidLevel
 ;*  Purpose   :Ch4 PWM Output Timers
 ;*  Arguments :-
-;*  Uses      :-
+;*  Uses      :TmpRegM1, TmpRegM2
 ;*  Returns   :-
 ;* ------------------------------------------------------------------------
 
-TimerC0_OVF:
-	in	TmpSREG,CPU_SREG
-	push	Reg0
-
-	lds	Reg0,PIN_PWM4En_Clr
+TimerC0_CCA:
+	lds	TmpRegM1,PIN_PWM4En_Clr
 	sbrs	F_PCB_V03,PCB_V03
-	sts	PortCLR_PWM4_ENa,Reg0
+	sts	PortCLR_PWM4_ENa,TmpRegM1
 	sbrc	F_PCB_V03,PCB_V03
-	sts	PortCLR_PWM4_ENb,Reg0
+	sts	PortCLR_PWM4_ENb,TmpRegM1
 
 	sbrc	F_PWMLock,PWMLock
-	rjmp	End_TimerC0_OVF
+	reti
 
-	push	Reg1
+	in	TmpSRegM,CPU_SREG
+	push	yh
+	push	yl
 
 ;* ------------------------------------------------------------------------
 ;*  Set Buck Capacitors:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,PWM4_CapsOff		; Switch Off selected Buck Timer Caps
-	lds	Reg1,PWM4_CapsOn		; Switch On selected Buck Timer Caps
+	lds	TmpRegM1,PWM4_CapsOff		; Switch Off selected Buck Timer Caps
+	lds	TmpRegM2,PWM4_CapsOn		; Switch On selected Buck Timer Caps
 
 	sbrc	F_PCB_V03,PCB_V03		;
 	rjmp	Ch4_SetCapsb		;
 Ch4_SetCapsa:
-	sts	PortCLR_Caps4a,Reg0		;
-	sts	PortSET_Caps4a,Reg1		;
+	sts	PortCLR_Caps4a,TmpRegM1		;
+	sts	PortSET_Caps4a,TmpRegM2		;
 	rjmp	Ch4_EndSetCaps
 
 Ch4_SetCapsb:
-	sts	PortCLR_Caps4b,Reg0		;
-	sts	PortSET_Caps4b,Reg1		;
+	sts	PortCLR_Caps4b,TmpRegM1		;
+	sts	PortSET_Caps4b,TmpRegM2		;
 Ch4_EndSetCaps:
-
-;* ------------------------------------------------------------------------
-;*  Set PWM Period:
-;* ------------------------------------------------------------------------
-
-	lds	Reg0,Ch4_PerL		; Set Period Register
-	lds	Reg1,Ch4_PerH		;
-	sts	TCC0_PERBUF,Reg0		;
-	sts	TCC0_PERBUF+1,Reg1		;
 
 ;* ------------------------------------------------------------------------
 ;*  PWM for Capacitor Switching:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,PWM4_Count
-	sbrc	F_Parallel,Parallel
-	rjmp	PWM4_CountOk
-
-	lds	Reg0,PWM4_Count		; Increment PWM_Counter
-	inc	Reg0			;
+	lds	yl,PWM4_Count		; Increment PWM_Counter
+	inc	yl			;
 	brne	PWM4_CountOk
-	inc	Reg0
+	inc	yl
 PWM4_CountOk:
-	sts	PWM4_Count,Reg0		; Store Counter
+	sts	PWM4_Count,yl		; Store Counter
 
+PWM4_Freq:
+	andi	yl,0x0F
+	brne	PWM4_SetPWM
+
+	sbrc	F_EnableLF4,EnableLF4
+	rjmp	PWM4_FreqLow
+
+	sbrc	F_EnableMF4,EnableMF4
+	rjmp	PWM4_FreqMid
+
+PWM4_FreqHigh:
+	sts	PWM4_CompML,Zero		; Set ML Compare Value 0
+
+	lds	TmpRegM1,PWM4_CompHM		; Decrement HM Compare Value until 0
+	dec	TmpRegM1			;
+	cpse	TmpRegM1,FF			;
+	sts	PWM4_CompHM,TmpRegM1		;
+
+	rjmp	PWM4_SetPWM
+
+PWM4_FreqMid:
+	lds	TmpRegM1,PWM4_CompML		; Decrement ML Compare Value until 0
+	dec	TmpRegM1			;
+	cpse	TmpRegM1,FF			;
+	sts	PWM4_CompML,TmpRegM1		;
+
+	lds	TmpRegM1,PWM4_CompHM		; Increment HM Compare Value until 255
+	inc	TmpRegM1			;
+	breq	PWM4_SetPWM			;
+	sts	PWM4_CompHM,TmpRegM1		;
+
+	rjmp	PWM4_SetPWM
+
+PWM4_FreqLow:
+	sts	PWM4_CompHM,FF		; Set HM Compare Value 255
+
+	lds	TmpRegM1,PWM4_CompML		; Increment ML Compare Value until 255
+	inc	TmpRegM1			;
+	breq	PWM4_SetPWM			;
+	sts	PWM4_CompML,TmpRegM1		;
+
+;* ------------------------------------------------------------------------
+;*  Set PWM:
+;* ------------------------------------------------------------------------
+PWM4_SetPWM:
+	lds	yh,Ch4_yh
+	lds	yl,Ch4_yl
+
+;* ------------------------------------------------------------------------
+;*  Set PWM Period:
+;* ------------------------------------------------------------------------
+
+	ld	TmpRegM1,y+			; Set Period Register
+	ld	TmpRegM2,y+			;
+	sts	TCC0_PERBUF,TmpRegM1		;
+	sts	TCC0_PERBUF+1,TmpRegM2		;
+
+;* ------------------------------------------------------------------------
+;*  Set En_PWM:
+;* ------------------------------------------------------------------------
+
+	ld	TmpRegM1,y+			; Set CCB Register
+	ld	TmpRegM2,y+			;
+	sts	TCC0_CCBBUF,TmpRegM1		;
+	sts	TCC0_CCBBUF+1,TmpRegM2		;
+	
+;* ------------------------------------------------------------------------
+;*  Set Buck Capacitors for next Cycle & PWM Registers:
 ;* ------------------------------------------------------------------------
 
 	sbrs	F_EnableHFim4,EnableHFim4	; Go to HF Immediately
-	rjmp	PWM4_Freq
+	rjmp	PWM4
 
 	sts	PWM4_CompML,Zero		; Set ML Compare Value 0
 	sts	PWM4_CompHM,Zero		; Set HM Compare Value 0
 	rjmp	PWM4_HF
 
-PWM4_Freq:
-	andi	Reg0,0x0F			; Counter in Reg0
-	brne	PWM4_SetPWM
-
-	sbrs	F_EnableMF4,EnableMF4
-	rjmp	PWM4_FreqHigh
-
-	sbrs	F_EnableLF4,EnableLF4
-	rjmp	PWM4_FreqMid
-
-PWM4_FreqLow:
-	sts	PWM4_CompHM,FF		; Set HM Compare Value 255
-
-	lds	Reg0,PWM4_CompML		; Increment ML Compare Value until 255
-	inc	Reg0			;
-	breq	PWM4_SetPWM			;
-	sts	PWM4_CompML,Reg0		;
-
-	rjmp	PWM4_SetPWM
-
-PWM4_FreqMid:
-	lds	Reg0,PWM4_CompML		; Decrement ML Compare Value until 0
-	dec	Reg0			;
-	cpse	Reg0,FF			;
-	sts	PWM4_CompML,Reg0		;
-
-	lds	Reg0,PWM4_CompHM		; Increment HM Compare Value until 255
-	inc	Reg0			;
-	breq	PWM4_SetPWM			;
-	sts	PWM4_CompHM,Reg0		;
-
-	rjmp	PWM4_SetPWM
-
-PWM4_FreqHigh:
-	sts	PWM4_CompML,Zero		; Set ML Compare Value 0
-
-	lds	Reg0,PWM4_CompHM		; Decrement HM Compare Value until 0
-	dec	Reg0			;
-	cpse	Reg0,FF			;
-	sts	PWM4_CompHM,Reg0		;
-
-;* ------------------------------------------------------------------------
-;*  Set Buck Capacitors for next Cycle & PWM Registers:
-;* ------------------------------------------------------------------------
-
-PWM4_SetPWM:
-	lds	Reg0,PWM4_Count
-	lds	Reg1,PWM4_CompHM
-	cp	Reg1,Reg0
+PWM4:
+	lds	TmpRegM1,PWM4_Count
+	lds	TmpRegM2,PWM4_CompHM
+	cp	TmpRegM2,TmpRegM1
 	brcs	PWM4_HF
 
 PWM4_MF:
-	lds	Reg1,PWM4_CompML
-	cp	Reg1,Reg0
+	lds	TmpRegM2,PWM4_CompML
+	cp	TmpRegM2,TmpRegM1
 	brcc	PWM4_LF
 
-	lds	Reg0,PWM4_FreqCapsOffMF		; Get Buck Timer Caps Pins On and Off
-	sts	PWM4_CapsOff,Reg0		; Set Buck Timer Caps for next Cycle
-	lds	Reg0,PWM4_FreqCapsOnMF		;
-	sts	PWM4_CapsOn,Reg0		;
+	lds	TmpRegM1,PWM4_FreqCapsOffMF	; Get Buck Timer Caps Pins On and Off
+	sts	PWM4_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
+	lds	TmpRegM1,PWM4_FreqCapsOnMF	;
+	sts	PWM4_CapsOn,TmpRegM1		;
 
-	lds	Reg0,Ch4_PWMML		; Get PWM Compare
-	lds	Reg1,Ch4_PWMMH		;
+	adiw	yh:yl,2			; Get PWM Compare
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
+	adiw	yh:yl,2			;
 
 	rjmp	End_SetPWM4
 
 PWM4_LF:
-	lds	Reg0,PWM4_FreqCapsOffLF		; Get Buck Timer Caps Pins On and Off
-	sts	PWM4_CapsOff,Reg0		; Set Buck Timer Caps for next Cycle
-	lds	Reg0,PWM4_FreqCapsOnLF		;
-	sts	PWM4_CapsOn,Reg0		;
+	lds	TmpRegM1,PWM4_FreqCapsOffLF	; Get Buck Timer Caps Pins On and Off
+	sts	PWM4_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
+	lds	TmpRegM1,PWM4_FreqCapsOnLF	;
+	sts	PWM4_CapsOn,TmpRegM1		;
 
-	lds	Reg0,Ch4_PWMLL		; Get PWM Compare
-	lds	Reg1,Ch4_PWMLH		;
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
+	adiw	yh:yl,4			;
 
 	rjmp	End_SetPWM4
 
 PWM4_HF:
-	lds	Reg0,PWM4_FreqCapsOffHF		; Get Buck Timer Caps Pins On and Off
-	sts	PWM4_CapsOff,Reg0		; Set Buck Timer Caps for next Cycle
-	lds	Reg0,PWM4_FreqCapsOnHF		;
-	sts	PWM4_CapsOn,Reg0		;
+	lds	TmpRegM1,PWM4_FreqCapsOffHF	; Get Buck Timer Caps Pins On and Off
+	sts	PWM4_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
+	lds	TmpRegM1,PWM4_FreqCapsOnHF	;
+	sts	PWM4_CapsOn,TmpRegM1		;
 
-	lds	Reg0,Ch4_PWMHL		; Get PWM Compare
-	lds	Reg1,Ch4_PWMHH		;
+	adiw	yh:yl,4			; Get PWM Compare
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
 
 End_SetPWM4:
-	sts	TCC0_CCABUF,Reg0		;
-	sts	TCC0_CCABUF+1,Reg1		;
-
-	subi	Reg0,160			; Enable 1250ns sooner
-	sbci	Reg1,0			;
-	brcc	End_SetPWM4_		;
-	clr	Reg0			;
-	clr	Reg1			;
-End_SetPWM4_:				;
-	adiw	Reg1:Reg0,4			;
-	sts	TCC0_CCBBUF,Reg0		;
-	sts	TCC0_CCBBUF+1,Reg1		;
+	sts	TCC0_CCABUF,TmpRegM1		;
+	sts	TCC0_CCABUF+1,TmpRegM2		;
 
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,Ch4_CC			; Set Compare Channels
-	sts	TCC0_CTRLB,Reg0		;
+	lds	TmpRegM1,Ch4_CC		; Set Compare Channels
+	sts	TCC0_CTRLB,TmpRegM1		;
 
-	pop	Reg1
+	sts	Ch4_yh,yh
+	sts	Ch4_yl,yl
 
-End_TimerC0_OVF:
-	pop	Reg0
-	out	CPU_SREG,TmpSREG
+	cpi	yl,low(Ch4_PWM_Table+(16*10))
+	ldi	yl,high(Ch4_PWM_Table+(16*10))
+	cpc	yh,yl
+	brcs	PWM4_TableOk
 
+	ldi	yh,high(Ch4_PWM_Table)
+	ldi	yl,low(Ch4_PWM_Table)
+	sts	Ch4_yh,yh
+	sts	Ch4_yl,yl
+PWM4_TableOk:
+
+	pop	yl
+	pop	yh
+	out	CPU_SREG,TmpSRegM
+
+	reti
+
+;* ------------------------------------------------------------------------
+;*  Function  :TimerD0_CCB - HighLevel
+;*  Purpose   :Enable Current Driver for Ch1
+;*  Arguments :-
+;*  Uses      :-
+;*  Returns   :-
+;* ------------------------------------------------------------------------
+
+TimerD0_CCB:
+	lds	TmpRegH,PIN_PWM1En_Set
+	sts	PortSET_PWM1_EN,TmpRegH
 	reti
 
 ;* ------------------------------------------------------------------------
@@ -14479,10 +14566,11 @@ End_TimerC0_OVF:
 ;* ------------------------------------------------------------------------
 
 TimerC1_CCB:
+	lds	TmpRegH,PIN_PWM2En_Set
 	sbrs	F_PCB_V03,PCB_V03
-	sts	PortSET_PWM2_ENa,PIN_PWM2En_Set
+	sts	PortSET_PWM2_ENa,TmpRegH
 	sbrc	F_PCB_V03,PCB_V03
-	sts	PortSET_PWM2_ENb,PIN_PWM2En_Set
+	sts	PortSET_PWM2_ENb,TmpRegH
 
 	reti
 
@@ -14495,7 +14583,8 @@ TimerC1_CCB:
 ;* ------------------------------------------------------------------------
 
 TimerD1_CCB:
-	sts	PortSET_PWM3_EN,PIN_PWM3En_Set
+	lds	TmpRegH,PIN_PWM3En_Set
+	sts	PortSET_PWM3_EN,TmpRegH
 	reti
 
 ;* ------------------------------------------------------------------------
@@ -14507,10 +14596,11 @@ TimerD1_CCB:
 ;* ------------------------------------------------------------------------
 
 TimerC0_CCB:
+	lds	TmpRegH,PIN_PWM4En_Set
 	sbrs	F_PCB_V03,PCB_V03
-	sts	PortSET_PWM4_ENa,PIN_PWM4En_Set
+	sts	PortSET_PWM4_ENa,TmpRegH
 	sbrc	F_PCB_V03,PCB_V03
-	sts	PortSET_PWM4_ENb,PIN_PWM4En_Set
+	sts	PortSET_PWM4_ENb,TmpRegH
 
 	reti
 
@@ -14876,72 +14966,6 @@ LFMFHF_Table:	; MoodspotIII, 150uH, 27k, 220pF/220pF/680pF, 0E27; Start at DAC=5
 	.db	235,	218
 	.db	235,	218
 
-SQRT_Table:		; Sqrt*7.496															
-	.db	0,	7,	11,	13,	15,	17,	18,	20,	21,	22,	24,	25,	26,	27,	28,	29
-	.db	30,	31,	32,	33,	34,	34,	35,	36,	37,	37,	38,	39,	40,	40,	41,	42
-	.db	42,	43,	44,	44,	45,	46,	46,	47,	47,	48,	49,	49,	50,	50,	51,	51
-	.db	52,	52,	53,	54,	54,	55,	55,	56,	56,	57,	57,	58,	58,	59,	59,	59
-	.db	60,	60,	61,	61,	62,	62,	63,	63,	64,	64,	64,	65,	65,	66,	66,	67
-	.db	67,	67,	68,	68,	69,	69,	70,	70,	70,	71,	71,	72,	72,	72,	73,	73
-	.db	73,	74,	74,	75,	75,	75,	76,	76,	76,	77,	77,	78,	78,	78,	79,	79
-	.db	79,	80,	80,	80,	81,	81,	81,	82,	82,	82,	83,	83,	83,	84,	84,	84
-	.db	85,	85,	85,	86,	86,	86,	87,	87,	87,	88,	88,	88,	89,	89,	89,	90
-	.db	90,	90,	91,	91,	91,	92,	92,	92,	92,	93,	93,	93,	94,	94,	94,	95
-	.db	95,	95,	95,	96,	96,	96,	97,	97,	97,	97,	98,	98,	98,	99,	99,	99
-	.db	99,	100,	100,	100,	101,	101,	101,	101,	102,	102,	102,	103,	103,	103,	103,	104
-	.db	104,	104,	104,	105,	105,	105,	105,	106,	106,	106,	107,	107,	107,	107,	108,	108
-	.db	108,	108,	109,	109,	109,	109,	110,	110,	110,	110,	111,	111,	111,	111,	112,	112
-	.db	112,	112,	113,	113,	113,	113,	114,	114,	114,	114,	115,	115,	115,	115,	116,	116
-	.db	116,	116,	117,	117,	117,	117,	118,	118,	118,	118,	119,	119,	119,	119,	119,	120
-	.db	120,	120,	120,	121,	121,	121,	121,	122,	122,	122,	122,	122,	123,	123,	123,	123
-	.db	124,	124,	124,	124,	125,	125,	125,	125,	125,	126,	126,	126,	126,	127,	127,	127
-	.db	127,	127,	128,	128,	128,	128,	129,	129,	129,	129,	129,	130,	130,	130,	130,	130
-	.db	131,	131,	131,	131,	132,	132,	132,	132,	132,	133,	133,	133,	133,	133,	134,	134
-	.db	134,	134,	135,	135,	135,	135,	135,	136,	136,	136,	136,	136,	137,	137,	137,	137
-	.db	137,	138,	138,	138,	138,	138,	139,	139,	139,	139,	139,	140,	140,	140,	140,	140
-	.db	141,	141,	141,	141,	141,	142,	142,	142,	142,	142,	143,	143,	143,	143,	143,	144
-	.db	144,	144,	144,	144,	145,	145,	145,	145,	145,	146,	146,	146,	146,	146,	147,	147
-	.db	147,	147,	147,	147,	148,	148,	148,	148,	148,	149,	149,	149,	149,	149,	150,	150
-	.db	150,	150,	150,	150,	151,	151,	151,	151,	151,	152,	152,	152,	152,	152,	153,	153
-	.db	153,	153,	153,	153,	154,	154,	154,	154,	154,	155,	155,	155,	155,	155,	155,	156
-	.db	156,	156,	156,	156,	157,	157,	157,	157,	157,	157,	158,	158,	158,	158,	158,	158
-	.db	159,	159,	159,	159,	159,	160,	160,	160,	160,	160,	160,	161,	161,	161,	161,	161
-	.db	161,	162,	162,	162,	162,	162,	163,	163,	163,	163,	163,	163,	164,	164,	164,	164
-	.db	164,	164,	165,	165,	165,	165,	165,	165,	166,	166,	166,	166,	166,	166,	167,	167
-	.db	167,	167,	167,	167,	168,	168,	168,	168,	168,	168,	169,	169,	169,	169,	169,	169
-	.db	170,	170,	170,	170,	170,	170,	171,	171,	171,	171,	171,	171,	172,	172,	172,	172
-	.db	172,	172,	173,	173,	173,	173,	173,	173,	174,	174,	174,	174,	174,	174,	175,	175
-	.db	175,	175,	175,	175,	175,	176,	176,	176,	176,	176,	176,	177,	177,	177,	177,	177
-	.db	177,	178,	178,	178,	178,	178,	178,	178,	179,	179,	179,	179,	179,	179,	180,	180
-	.db	180,	180,	180,	180,	181,	181,	181,	181,	181,	181,	181,	182,	182,	182,	182,	182
-	.db	182,	183,	183,	183,	183,	183,	183,	183,	184,	184,	184,	184,	184,	184,	185,	185
-	.db	185,	185,	185,	185,	185,	186,	186,	186,	186,	186,	186,	186,	187,	187,	187,	187
-	.db	187,	187,	188,	188,	188,	188,	188,	188,	188,	189,	189,	189,	189,	189,	189,	189
-	.db	190,	190,	190,	190,	190,	190,	191,	191,	191,	191,	191,	191,	191,	192,	192,	192
-	.db	192,	192,	192,	192,	193,	193,	193,	193,	193,	193,	193,	194,	194,	194,	194,	194
-	.db	194,	194,	195,	195,	195,	195,	195,	195,	195,	196,	196,	196,	196,	196,	196,	196
-	.db	197,	197,	197,	197,	197,	197,	197,	198,	198,	198,	198,	198,	198,	198,	199,	199
-	.db	199,	199,	199,	199,	199,	200,	200,	200,	200,	200,	200,	200,	201,	201,	201,	201
-	.db	201,	201,	201,	202,	202,	202,	202,	202,	202,	202,	203,	203,	203,	203,	203,	203
-	.db	203,	203,	204,	204,	204,	204,	204,	204,	204,	205,	205,	205,	205,	205,	205,	205
-	.db	206,	206,	206,	206,	206,	206,	206,	207,	207,	207,	207,	207,	207,	207,	207,	208
-	.db	208,	208,	208,	208,	208,	208,	209,	209,	209,	209,	209,	209,	209,	209,	210,	210
-	.db	210,	210,	210,	210,	210,	211,	211,	211,	211,	211,	211,	211,	211,	212,	212,	212
-	.db	212,	212,	212,	212,	213,	213,	213,	213,	213,	213,	213,	213,	214,	214,	214,	214
-	.db	214,	214,	214,	215,	215,	215,	215,	215,	215,	215,	215,	216,	216,	216,	216,	216
-	.db	216,	216,	216,	217,	217,	217,	217,	217,	217,	217,	218,	218,	218,	218,	218,	218
-	.db	218,	218,	219,	219,	219,	219,	219,	219,	219,	219,	220,	220,	220,	220,	220,	220
-	.db	220,	220,	221,	221,	221,	221,	221,	221,	221,	221,	222,	222,	222,	222,	222,	222
-	.db	222,	222,	223,	223,	223,	223,	223,	223,	223,	224,	224,	224,	224,	224,	224,	224
-	.db	224,	225,	225,	225,	225,	225,	225,	225,	225,	226,	226,	226,	226,	226,	226,	226
-	.db	226,	226,	227,	227,	227,	227,	227,	227,	227,	227,	228,	228,	228,	228,	228,	228
-	.db	228,	228,	229,	229,	229,	229,	229,	229,	229,	229,	230,	230,	230,	230,	230,	230
-	.db	230,	230,	231,	231,	231,	231,	231,	231,	231,	231,	232,	232,	232,	232,	232,	232
-	.db	232,	232,	232,	233,	233,	233,	233,	233,	233,	233,	233,	234,	234,	234,	234,	234
-	.db	234,	234,	234,	235,	235,	235,	235,	235,	235,	235,	235,	235,	236,	236,	236,	236
-	.db	236,	236,	236,	236,	237,	237,	237,	237,	237,	237,	237,	237,	238,	238,	238,	238
-	.db	238,	238,	238,	238,	238,	239,	239,	239,	239,	239,	239,	239,	239,	240,	240,	255
-
 CFHF_Table:		; MoodspotIII, 150uH, 27k, 220pF															
 	.db	0,	0,	0,	0,	0,	0,	0,	1,	2,	3,	4,	5,	6,	7,	8,	9
 	.db	10,	11,	12,	13,	14,	15,	16,	17,	18,	19,	20,	21,	22,	23,	24,	25
@@ -14995,6 +15019,14 @@ CFLF_Table:		; MoodspotIII, 150uH, 27k, 220pF+220pF+680pF
 	.db	201,	202,	203,	204,	206,	207,	208,	209,	210,	211,	212,	214,	215,	216,	217,	218
 	.db	219,	220,	222,	223,	224,	225,	226,	227,	228,	230,	231,	232,	233,	234,	235,	237
 	.db	238,	239,	240,	241,	242,	243,	245,	246,	247,	248,	249,	250,	251,	253,	254,	255
+
+Random_Table:
+	.db	0xdd, 0xcf, 0x29, 0xe0, 0xc3, 0x33, 0xf5, 0xb0, 0x49, 0xef, 0xcf, 0x9f, 0xd1, 0x41, 0xe8, 0x4d 
+	.db	0x94, 0xb0, 0x25, 0x04, 0x70, 0x92, 0xa4, 0xe0, 0xb8, 0x8a, 0xb6, 0x54, 0xfd, 0x84, 0x8f, 0x6d 
+	.db	0xb9, 0xf6, 0x9e, 0x38, 0x6d, 0xa8, 0x47, 0xee, 0x87, 0xa1, 0x1a, 0x20, 0x97, 0x28, 0x2f, 0x83 
+	.db	0x72, 0x41, 0xdf, 0xb5, 0xe1, 0xde, 0x46, 0xb6, 0x53, 0x1f, 0xce, 0x14, 0x74, 0xaa, 0x68, 0x45 
+	.db	0xc1, 0xe1, 0x49, 0x00, 0x61, 0x77, 0xc5, 0x26, 0xe3, 0x37, 0xc6, 0x47, 0x58, 0xe5, 0xcb, 0x38 
+	.db	0xe9, 0xda, 0x28, 0xc4, 0x87, 0x24, 0x1c, 0x7c, 0x9e, 0x49, 0xc7, 0xf6, 0xd9, 0x88, 0xbe, 0x44 
 
 ;* ------------------------------------------------------------------------
 
@@ -17481,7 +17513,7 @@ B_END_TWI:
 ;* ------------------------------------------------------------------------
 
 B_USART_RX:
-	in	TmpSREG,CPU_SREG
+	in	TmpSREGL,CPU_SREG
 	push	Reg0
 	push	Reg1
 	push	Reg2
@@ -17688,7 +17720,7 @@ B_USART_End:
 	pop	Reg2
 	pop	Reg1
 	pop	Reg0
-	out	CPU_SREG,TmpSREG
+	out	CPU_SREG,TmpSRegL
 
 	reti
 
@@ -17779,7 +17811,7 @@ B_WaitIZIReplyD0:
 ;* ------------------------------------------------------------------------
 
 B_USART_TX:
-	in	TmpSREG,CPU_SREG
+	in	TmpSRegL,CPU_SREG
 	push	Reg0
 	push	Reg1
 	push	Reg2
@@ -17897,7 +17929,7 @@ B_End_IZILink_TX:
 	pop	Reg2
 	pop	Reg1
 	pop	Reg0
-	out	CPU_SREG,TmpSREG
+	out	CPU_SREG,TmpSRegL
 
 	reti
 
@@ -17910,7 +17942,7 @@ B_End_IZILink_TX:
 ;* ------------------------------------------------------------------------
 
 B_TimerC1:
-	in	TmpSREG,CPU_SREG
+	in	TmpSRegL,CPU_SREG
 	push	Reg0
 
 ;* ------------------------------------------------------------------------
@@ -18010,7 +18042,7 @@ B_TimerC1_20ms:
 
 B_END_TimerC1:
 	pop	Reg0
-	out	CPU_SREG,TmpSREG
+	out	CPU_SREG,TmpSRegL
 
 	reti
 
@@ -18023,7 +18055,7 @@ B_END_TimerC1:
 ;* ------------------------------------------------------------------------
 
 B_TimerE0:
-	in	TmpSREG,CPU_SREG
+	in	TmpSRegL,CPU_SREG
 	push	Reg0
 	push	Reg1
 
@@ -18096,7 +18128,7 @@ B_TimerE0_UNIObitHigh:
 B_END_TimerE0:
 	pop	Reg1
 	pop	Reg0
-	out	CPU_SREG,TmpSREG
+	out	CPU_SREG,TmpSRegL
 
 ;* ------------------------------------------------------------------------
 ;*  Do nothing interrupt:
