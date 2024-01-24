@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.8 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.8_V4.2.asm
+;*  Version   :	Application V3.9 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.9_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=8
+.equ	FW_Minor=9
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -33,7 +33,7 @@
 ;#define WRGBtable_V27_1_0		; Versie 35W
 
 ;#define MeasureTWTable
-
+#define RandomOff
 ;#define TestPin
 
 ;* ------------------------------------------------------------------------
@@ -103,6 +103,7 @@
 ;*	PWM Frequency Slope changed
 ;*	Power Calculator improved
 ;*	Ch4 Risetime Correction bug solved
+;* V3.9	Ch4 Frequency slope as in V3.7 only in RGBW modes
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -2046,7 +2047,10 @@ RandomTableLoop:
 	lsl	Reg0
 	rol	Reg1
 	rol	Reg3
-
+#ifdef RandomOff
+	clr	Reg1
+	clr	Reg3
+#endif
 	st	y+,Reg3
 	st	y+,Reg1
 
@@ -7592,7 +7596,7 @@ CalculateAdjustments:
 	rjmp	Ch1_TempDerating
 	cpse	Reg4,FF
 Ch1_TempDerating:
-	rcall	Mul_16x16
+	call	Mul_16x16
 	sts	Ch1_DimH,Reg3
 	sts	Ch1_DimL,Reg2
 
@@ -7602,7 +7606,7 @@ Ch1_TempDerating:
 	rjmp	Ch2_TempDerating
 	cpse	Reg4,FF
 Ch2_TempDerating:
-	rcall	Mul_16x16
+	call	Mul_16x16
 	sts	Ch2_DimH,Reg3
 	sts	Ch2_DimL,Reg2
 
@@ -7612,7 +7616,7 @@ Ch2_TempDerating:
 	rjmp	Ch3_TempDerating
 	cpse	Reg4,FF
 Ch3_TempDerating:
-	rcall	Mul_16x16
+	call	Mul_16x16
 	sts	Ch3_DimH,Reg3
 	sts	Ch3_DimL,Reg2
 
@@ -8585,7 +8589,9 @@ End_Ch1_CalculatePWM_:
 	ldi	yh,high(RandomTable)
 	ldi	yl,low(RandomTable)
 End_Ch1_CalculatePWM:
-	
+	sts	Tmp_yh,yh
+	sts	Tmp_yl,yl
+
 ;* ------------------------------------------------------------------------
 ;*  Calculate Ch3:
 ;* ------------------------------------------------------------------------
@@ -8605,7 +8611,7 @@ Ch3_CalculatePWM:
 ;* ------------------------------------------------------------------------
 
 Channel3SetDAC:
-	lds	Reg2,Ch3_DimH		; Get PWM value
+	lds	Reg2,Ch3_DimH		; Get DIM value
 	lds	Reg1,Ch3_DimL		; 
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
@@ -8764,6 +8770,9 @@ Ch3_SetPeriod:
 	ldi	zh,high(Ch3_PWM_Table)
 	ldi	zl,low(Ch3_PWM_Table)
 
+	lds	yh,Tmp_yh
+	lds	yl,Tmp_yl
+
 	lds	Reg3,Ch3_PwmH
 	lds	Reg2,Ch3_PwmL
 
@@ -8911,8 +8920,8 @@ End_Ch3_CalculatePWM_:
 
 	ldi	yh,high(RandomTable)
 	ldi	yl,low(RandomTable)
-End_Ch3_CalculatePWM:
 
+End_Ch3_CalculatePWM:
 	sts	Tmp_yh,yh
 	sts	Tmp_yl,yl
 	
@@ -9061,7 +9070,7 @@ Ch2_CalculatePWM:
 ;* ------------------------------------------------------------------------
 
 Channel2SetDAC:
-	lds	Reg2,Ch2_DimH		; Get PWM value
+	lds	Reg2,Ch2_DimH		; Get DIM value
 	lds	Reg1,Ch2_DimL		; 
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
@@ -9371,8 +9380,11 @@ End_Ch2_CalculatePWM_:
 
 	ldi	yh,high(RandomTable)
 	ldi	yl,low(RandomTable)
+
 End_Ch2_CalculatePWM:
-	
+	sts	Tmp_yh,yh
+	sts	Tmp_yl,yl	
+
 ;* ------------------------------------------------------------------------
 ;*  Calculate Ch4:
 ;* ------------------------------------------------------------------------
@@ -9388,7 +9400,7 @@ Ch4_CalculatePWM:
 ;* ------------------------------------------------------------------------
 
 Channel4SetDAC:
-	lds	Reg2,Ch4_DimH		; Get PWM value
+	lds	Reg2,Ch4_DimH		; Get DIM value
 	lds	Reg1,Ch4_DimL		; 
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
@@ -9495,16 +9507,15 @@ Ch4_EndSetComp:
 ;*  Calculate Ch4 PWM Period:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg3,Ch4_PwmH
-	lds	Reg2,Ch4_PwmL
+	sbrs	F_TunableMode,TunableMode
+	rjmp	Ch4_Period_RGBW
 
-	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
+Ch4_Period_TW:
 	lds	Reg3,Master_DimH		;
-	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg2,Master_DimL		;
 
-	ldi	Reg1,0x1F			; Calculate Slope
-	ldi	Reg0,0xFF			;
+	ldi	Reg1,27			; Calculate Slope
+	ldi	Reg0,0			;
 	sub	Reg0,Reg2			;
 	sbc	Reg1,Reg3			;
 	brcc	Ch4_PeriodOk1		;
@@ -9535,6 +9546,46 @@ Ch4_PeriodOk2:
 
 	ldi	Reg1,high(INT(PWM_ClockHiRes/PWM_HighFrequency))
 	ldi	Reg0,low(INT(PWM_ClockHiRes/PWM_HighFrequency))
+	rjmp	Ch4_SetPeriod
+
+
+Ch4_Period_RGBW:
+	lds	Reg2,Ch4_PwmH
+	lds	Reg1,Ch4_PwmL
+
+	ldi	Reg0,INT((PWM_LowFrequency+499)/500)
+	cp	Reg2,Reg0
+	brcs	Ch4_DIMlevel1
+
+Ch4_DIMlevel2:
+	mov	Reg4,Reg2
+	mov	Reg3,Reg1
+
+	clr	Reg5
+	lsr	Reg4
+	ror	Reg3
+	lsr	Reg4
+	ror	Reg3
+
+	ldi	Reg2,0xFA
+	clr	Reg1
+	clr	Reg0
+	rcall	Div_24_24			; Reg1:Reg0= PWM Period
+
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Set PWM Period for High Frequency
+
+	cp	Reg0,Zero
+	cpc	Reg1,Reg2
+	brcc	Ch4_SetPeriod
+
+	mov	Reg1,Reg2
+	clr	Reg0
+
+	rjmp	Ch4_SetPeriod
+
+Ch4_DIMlevel1:
+	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency)); Set PWM Period for Low Frequency
+	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency));
 
 Ch4_SetPeriod:
 	sts	Ch4_PerH,Reg1		;
@@ -9547,6 +9598,9 @@ Ch4_End_SetPeriod:
 
 	ldi	zh,high(Ch4_PWM_Table)
 	ldi	zl,low(Ch4_PWM_Table)
+
+	lds	yh,Tmp_yh
+	lds	yl,Tmp_yl
 
 	lds	Reg3,Ch4_PwmH
 	lds	Reg2,Ch4_PwmL
@@ -9696,8 +9750,8 @@ End_Ch4_CalculatePWM_:
 
 	ldi	yh,high(RandomTable)
 	ldi	yl,low(RandomTable)
-End_Ch4_CalculatePWM:
 
+End_Ch4_CalculatePWM:
 	sts	Tmp_yh,yh
 	sts	Tmp_yl,yl
 
