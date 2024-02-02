@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.5 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.5_V4.2.asm
+;*  Version   :	Application V3.6 Bootloader V4.2
+;*  File      :	MoodspotIII_V3._V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=5
+.equ	FW_Minor=6
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -89,6 +89,8 @@
 ;*	NoData Timeout to 3sec for IZI-LED Data
 ;* V3.5	DacMinimumHF increased to 32
 ;*	Xover/Identify DAC set bug solved
+;* V3.6	Channels Different PWM bug solved
+;*	LFMFHF Table bug solved
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -226,10 +228,7 @@
 .equ	VOverVoltage=52
 .equ	VOverVoltageHyst=1
 
-.equ	PWM_HighFrequency1=22000	; High PWM Frequency
-.equ	PWM_HighFrequency2=22100	; High PWM Frequency
-.equ	PWM_HighFrequency3=22200	; High PWM Frequency
-.equ	PWM_HighFrequency4=22300	; High PWM Frequency
+.equ	PWM_HighFrequency=22000		; High PWM Frequency
 .equ	PWM_LowFrequency1=3400		; Low PWM Frequency (min 2000)
 .equ	PWM_LowFrequency2=3420		; Low PWM Frequency (min 2000)
 .equ	PWM_LowFrequency3=3440		; Low PWM Frequency (min 2000)
@@ -1637,8 +1636,8 @@ Reset:
 	sbr	F_XmegaA4,(1<<XmegaA4)	
 SetProcessor_A4U:
 
-	sbrc	F_XmegaA4,XmegaA4	
-	sbr	F_NoDAC,(1<<NoDAC)		; temp!!!! test!!
+	sbrc	F_XmegaA4,XmegaA4		; DAC off for A4 
+	sbr	F_NoDAC,(1<<NoDAC)		;
 
 ;* ------------------------------------------------------------------------
 ;*  Check FUSEBYTE5 to check for correct .elf:
@@ -2150,11 +2149,6 @@ End_SwitchHandler:
 	rjmp	END_CopyIZIdata
 
 	cbr	F_CopyIZIdata,(1<<CopyIZIdata)	; Clear Flag: CopyIZIdata
-
-#ifdef TestPin
-	ldi	Reg0,(1<<Pin_Switch)		; TEMP!!!
-	sts	PortTGL_Switch,Reg0		;
-#endif
 
 	sbrc	F_PCcontrol,PCcontrol
 	rjmp	END_CopyIZIdata_
@@ -3762,6 +3756,12 @@ End_SecondCount:
 ;* ------------------------------------------------------------------------
 ;*  Channel Output Handling @100Hz:
 ;* ------------------------------------------------------------------------
+
+
+#ifdef TestPin
+	ldi	Reg0,(1<<Pin_Switch)		; TEMP!!!
+	sts	PortTGL_Switch,Reg0		;
+#endif
 
 	rcall	CalculateModes
 
@@ -8692,7 +8692,7 @@ Ch1_DIMlevel2:
 	clr	Reg0
 	rcall	Div_24_24			; Reg1:Reg0= PWM Period
 
-	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency1)); Set PWM Period for High Frequency
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Set PWM Period for High Frequency
 	cp	Reg0,Zero
 	cpc	Reg1,Reg2
 	brcc	Ch1_SetPeriod
@@ -8938,7 +8938,7 @@ Ch2_DIMlevel2:
 	clr	Reg0
 	rcall	Div_24_24			; Reg1:Reg0= PWM Period
 
-	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency2)); Set PWM Period for High Frequency
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Set PWM Period for High Frequency
 	cp	Reg0,Zero
 	cpc	Reg1,Reg2
 	brcc	Ch2_SetPeriod
@@ -8959,6 +8959,9 @@ Ch2_DIMlevel1:
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency2));
 
 Ch2_SetPeriod:
+	subi	Reg0,25
+	sbci	Reg1,0
+
 	andi	Reg0,~0x03			;
 	sts	Ch2_PerH,Reg1		;
 	sts	Ch2_PerL,Reg0		;
@@ -9177,7 +9180,7 @@ Ch3_DIMlevel2:
 	clr	Reg0
 	rcall	Div_24_24			; Reg1:Reg0= PWM Period
 
-	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency3)); Set PWM Period for High Frequency
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Set PWM Period for High Frequency
 	cp	Reg0,Zero
 	cpc	Reg1,Reg2
 	brcc	Ch3_SetPeriod
@@ -9198,6 +9201,9 @@ Ch3_DIMlevel1:
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency3));
 
 Ch3_SetPeriod:
+	subi	Reg0,50
+	sbci	Reg1,0
+
 	andi	Reg0,~0x03			;
 	sts	Ch3_PerH,Reg1		;
 	sts	Ch3_PerL,Reg0		;
@@ -9432,7 +9438,7 @@ Ch4_DIMlevel2:
 	clr	Reg0
 	rcall	Div_24_24			; Reg1:Reg0= PWM Period
 
-	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency4)); Set PWM Period for High Frequency
+	ldi	Reg2,high(INT(PWM_ClockHiRes/PWM_HighFrequency)); Set PWM Period for High Frequency
 
 	cp	Reg0,Zero
 	cpc	Reg1,Reg2
@@ -9458,6 +9464,9 @@ Ch4_DIMlevel1_:
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_MinFrequency4));
 
 Ch4_SetPeriod:
+	subi	Reg0,75
+	sbci	Reg1,0
+
 	andi	Reg0,~0x03			;
 	sts	Ch4_PerH,Reg1		;
 	sts	Ch4_PerL,Reg0		;
@@ -12870,6 +12879,9 @@ SwitchOpen:
 	cbr	F_SwitchPushed,(1<<SwitchPushed)
 	cbr	F_SwitchDebounce,(1<<SwitchDebounce)
 End_CheckSwitch:
+#else
+	cbr	F_SwitchPushed,(1<<SwitchPushed)
+	cbr	F_SwitchDebounce,(1<<SwitchDebounce)
 #endif
 	rjmp	END_TimerE0
 
@@ -14651,213 +14663,213 @@ ADCTempTable:				; MoodspotIII, Rtop= 27k
 	.db	16,	240		;	120
 
 LFMFHF_Table:	; MoodspotIII, 150uH, 27k, 220pF/220pF/680pF, 0E27; Start at DAC=50			
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	232
-	.db	207,	233
-	.db	207,	233
-	.db	207,	233
-	.db	207,	234
-	.db	207,	234
-	.db	207,	234
-	.db	207,	235
-	.db	207,	235
-	.db	207,	235
-	.db	207,	235
-	.db	207,	236
-	.db	207,	236
-	.db	207,	236
-	.db	207,	236
-	.db	207,	237
-	.db	207,	237
-	.db	207,	237
-	.db	207,	237
-	.db	207,	237
-	.db	207,	238
-	.db	207,	238
-	.db	207,	238
-	.db	207,	238
-	.db	207,	238
-	.db	207,	239
-	.db	207,	239
-	.db	207,	239
-	.db	207,	239
-	.db	207,	239
-	.db	207,	239
-	.db	207,	240
-	.db	207,	240
-	.db	207,	240
-	.db	207,	240
-	.db	207,	240
-	.db	207,	240
-	.db	207,	241
-	.db	207,	241
-	.db	207,	241
-	.db	207,	241
-	.db	207,	241
-	.db	208,	241
-	.db	208,	241
-	.db	209,	242
-	.db	209,	242
-	.db	209,	242
-	.db	210,	242
-	.db	210,	242
-	.db	211,	242
-	.db	211,	242
-	.db	211,	242
-	.db	212,	242
-	.db	212,	243
-	.db	213,	243
-	.db	213,	243
-	.db	213,	243
-	.db	214,	243
-	.db	214,	243
-	.db	214,	243
-	.db	215,	243
-	.db	215,	243
-	.db	215,	243
-	.db	216,	244
-	.db	216,	244
-	.db	216,	244
-	.db	217,	244
-	.db	217,	244
-	.db	217,	244
-	.db	218,	244
-	.db	218,	244
-	.db	218,	244
-	.db	218,	244
-	.db	219,	244
-	.db	219,	245
-	.db	219,	245
-	.db	219,	245
-	.db	220,	245
-	.db	220,	245
-	.db	220,	245
-	.db	220,	245
-	.db	221,	245
-	.db	221,	245
-	.db	221,	245
-	.db	221,	245
-	.db	222,	245
-	.db	222,	245
-	.db	222,	245
-	.db	222,	246
-	.db	223,	246
-	.db	223,	246
-	.db	223,	246
-	.db	223,	246
-	.db	223,	246
-	.db	224,	246
-	.db	224,	246
-	.db	224,	246
-	.db	224,	246
-	.db	224,	246
-	.db	225,	246
-	.db	225,	246
-	.db	225,	246
-	.db	225,	246
-	.db	225,	246
-	.db	226,	247
-	.db	226,	247
-	.db	226,	247
-	.db	226,	247
-	.db	226,	247
-	.db	226,	247
-	.db	227,	247
-	.db	227,	247
-	.db	227,	247
-	.db	227,	247
-	.db	227,	247
-	.db	227,	247
-	.db	228,	247
-	.db	228,	247
-	.db	228,	247
-	.db	228,	247
-	.db	228,	247
-	.db	228,	247
-	.db	229,	247
-	.db	229,	247
-	.db	229,	247
-	.db	229,	248
-	.db	229,	248
-	.db	229,	248
-	.db	229,	248
-	.db	230,	248
-	.db	230,	248
-	.db	230,	248
-	.db	230,	248
-	.db	230,	248
-	.db	230,	248
-	.db	230,	248
-	.db	230,	248
-	.db	231,	248
-	.db	231,	248
-	.db	231,	248
-	.db	231,	248
-	.db	231,	248
-	.db	231,	248
-	.db	231,	248
-	.db	231,	248
-	.db	232,	248
-	.db	232,	248
-	.db	232,	248
-	.db	232,	248
-	.db	232,	248
-	.db	232,	249
-	.db	232,	249
-	.db	232,	249
-	.db	232,	249
-	.db	233,	249
-	.db	233,	249
-	.db	233,	249
-	.db	233,	249
-	.db	233,	249
-	.db	233,	249
-	.db	233,	249
-	.db	233,	249
-	.db	233,	249
-	.db	234,	249
-	.db	234,	249
-	.db	234,	249
-	.db	234,	249
-	.db	234,	249
-	.db	234,	249
-	.db	234,	249
-	.db	234,	249
-	.db	234,	249
-	.db	234,	249
-	.db	234,	249
-	.db	235,	249
-	.db	235,	249
-	.db	235,	249
-	.db	235,	249
-	.db	235,	249
-	.db	235,	249
-	.db	235,	249
+	.db	172,	218
+	.db	171,	218
+	.db	170,	218
+	.db	169,	218
+	.db	168,	218
+	.db	167,	218
+	.db	166,	218
+	.db	165,	218
+	.db	164,	218
+	.db	164,	218
+	.db	163,	218
+	.db	162,	218
+	.db	161,	218
+	.db	161,	218
+	.db	160,	218
+	.db	160,	218
+	.db	160,	218
+	.db	162,	218
+	.db	164,	218
+	.db	165,	218
+	.db	167,	218
+	.db	169,	218
+	.db	170,	218
+	.db	171,	218
+	.db	173,	218
+	.db	174,	218
+	.db	175,	218
+	.db	177,	218
+	.db	178,	218
+	.db	179,	218
+	.db	180,	218
+	.db	181,	218
+	.db	182,	218
+	.db	183,	218
+	.db	185,	218
+	.db	185,	218
+	.db	186,	218
+	.db	187,	218
+	.db	188,	218
+	.db	189,	218
+	.db	190,	218
+	.db	191,	218
+	.db	192,	218
+	.db	193,	218
+	.db	193,	218
+	.db	194,	218
+	.db	195,	218
+	.db	196,	218
+	.db	196,	218
+	.db	197,	218
+	.db	198,	218
+	.db	198,	218
+	.db	199,	218
+	.db	200,	218
+	.db	200,	218
+	.db	201,	218
+	.db	201,	218
+	.db	202,	218
+	.db	203,	218
+	.db	203,	218
+	.db	204,	218
+	.db	204,	218
+	.db	205,	218
+	.db	205,	218
+	.db	206,	218
+	.db	206,	218
+	.db	207,	218
+	.db	207,	218
+	.db	208,	218
+	.db	208,	218
+	.db	209,	218
+	.db	209,	218
+	.db	209,	218
+	.db	210,	218
+	.db	210,	218
+	.db	211,	218
+	.db	211,	218
+	.db	211,	218
+	.db	212,	218
+	.db	212,	218
+	.db	213,	218
+	.db	213,	218
+	.db	213,	218
+	.db	214,	218
+	.db	214,	218
+	.db	214,	218
+	.db	215,	218
+	.db	215,	218
+	.db	215,	218
+	.db	216,	218
+	.db	216,	218
+	.db	216,	218
+	.db	217,	218
+	.db	217,	218
+	.db	217,	218
+	.db	218,	218
+	.db	218,	218
+	.db	218,	218
+	.db	218,	218
+	.db	219,	218
+	.db	219,	218
+	.db	219,	218
+	.db	219,	218
+	.db	220,	218
+	.db	220,	218
+	.db	220,	218
+	.db	220,	218
+	.db	221,	218
+	.db	221,	218
+	.db	221,	218
+	.db	221,	218
+	.db	222,	218
+	.db	222,	218
+	.db	222,	218
+	.db	222,	218
+	.db	223,	218
+	.db	223,	218
+	.db	223,	218
+	.db	223,	218
+	.db	223,	218
+	.db	224,	218
+	.db	224,	218
+	.db	224,	218
+	.db	224,	218
+	.db	224,	218
+	.db	225,	218
+	.db	225,	218
+	.db	225,	218
+	.db	225,	218
+	.db	225,	218
+	.db	226,	218
+	.db	226,	218
+	.db	226,	218
+	.db	226,	218
+	.db	226,	218
+	.db	226,	218
+	.db	227,	218
+	.db	227,	218
+	.db	227,	218
+	.db	227,	218
+	.db	227,	218
+	.db	227,	218
+	.db	228,	218
+	.db	228,	218
+	.db	228,	218
+	.db	228,	218
+	.db	228,	218
+	.db	228,	218
+	.db	229,	218
+	.db	229,	218
+	.db	229,	218
+	.db	229,	218
+	.db	229,	218
+	.db	229,	218
+	.db	229,	218
+	.db	230,	218
+	.db	230,	218
+	.db	230,	218
+	.db	230,	218
+	.db	230,	218
+	.db	230,	218
+	.db	230,	218
+	.db	230,	218
+	.db	231,	218
+	.db	231,	218
+	.db	231,	218
+	.db	231,	218
+	.db	231,	218
+	.db	231,	218
+	.db	231,	218
+	.db	231,	218
+	.db	232,	218
+	.db	232,	218
+	.db	232,	218
+	.db	232,	218
+	.db	232,	218
+	.db	232,	218
+	.db	232,	218
+	.db	232,	218
+	.db	232,	218
+	.db	233,	218
+	.db	233,	218
+	.db	233,	218
+	.db	233,	218
+	.db	233,	218
+	.db	233,	218
+	.db	233,	218
+	.db	233,	218
+	.db	233,	218
+	.db	234,	218
+	.db	234,	218
+	.db	234,	218
+	.db	234,	218
+	.db	234,	218
+	.db	234,	218
+	.db	234,	218
+	.db	234,	218
+	.db	234,	218
+	.db	234,	218
+	.db	234,	218
+	.db	235,	218
+	.db	235,	218
+	.db	235,	218
+	.db	235,	218
+	.db	235,	218
+	.db	235,	218
+	.db	235,	218
 
 SQRT_Table:		; Sqrt*7.496															
 	.db	0,	7,	11,	13,	15,	17,	18,	20,	21,	22,	24,	25,	26,	27,	28,	29
