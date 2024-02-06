@@ -1,19 +1,19 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.9 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.9_V4.2.asm
+;*  Version   :	Application V3.10 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.10_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
 ;*  Purpose   :	-
 ;*  Created   :	2021
-;*  Modified  :	2023
+;*  Modified  :	2024
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=9
+.equ	FW_Minor=10
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -21,7 +21,7 @@
 ;* ------------------------------------------------------------------------
 
 #define Application
-;#define Bootloader
+#define Bootloader
 
 ;#define CRC_Off
 ;#define TESTING
@@ -33,7 +33,7 @@
 ;#define WRGBtable_V27_1_0		; Versie 35W
 
 ;#define MeasureTWTable
-#define RandomOff
+;#define RandomOff
 ;#define TestPin
 
 ;* ------------------------------------------------------------------------
@@ -104,6 +104,9 @@
 ;*	Power Calculator improved
 ;*	Ch4 Risetime Correction bug solved
 ;* V3.9	Ch4 Frequency slope as in V3.7 only in RGBW modes
+;* V3.10	Random amount depends on DAC value
+;*	DataFail bug solved
+;*	Default Mode= M6
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -127,8 +130,8 @@
 ;* Mode M2: RGBW Mode
 ;* Mode M3: TrueTW Mode
 ;* Mode M4: TrueWD Mode
-;* Mode M5: Dynamic Auto 6 Channel (default)
-;* Mode M6: Dynamic Select 6 Channel
+;* Mode M5: Dynamic Auto 6 Channel
+;* Mode M6: Dynamic Select 6 Channel (default)
 ;* Mode M7: Dynamic Select 7 Channel
 ;*
 ;* ------------------------------------------------------------------------
@@ -263,7 +266,6 @@
 .equ	Reply_TimeoutDiscover485=1	; 1ms Reply Timeout
 .equ	TestMode_Timeout=5		; Testmode Timeout. Max 1310 (sec) 
 .equ	Control_Timeout=(2*50)		; Control Timeout. Max 255 (* 20msec) 
-.equ	PowerUpFail_Timeout=250		; 250= 5sec PowerUp DataFaul Timeout
 
 .equ	ADC_Prescaler=4		; Prescaler for 8 channel, Each channel sampled at +/- 250Hz
 
@@ -274,7 +276,6 @@
 ;* ------------------------------------------------------------------------
 
 .equ	Maximum_Power=35		; 35Watt max for MoodspotIII
-;.equ	Efficiency=151		; 85% (128/0.85= 151)
 
 .equ	Int_ADCNTCThresholdTemp=6480	; Threshold at 103degC= 6480
 .equ	Int_ADCNTCOffTemp=5728		; Fully derated at 108degC= 5728
@@ -833,7 +834,7 @@ DataTimeoutCounter:.BYTE 1
 LEDTimeout:	.BYTE 1
 LEDdataTimeout:.BYTE 1
 
-PowerUpFailTimeout:.BYTE 1
+;PowerUpFailTimeout:.BYTE 1
 
 IdentifyTimeout2:.BYTE 1
 IdentifyTimeout1:.BYTE 1
@@ -2004,7 +2005,7 @@ End_LogPage:
 	sts	IZIChannelsFail,Reg0
 
 	sbr	F_DataFail,(1<<DataFail)	; Set flag: DataFail	
-	ldi	Reg0,7			; Set 7 for 6 different protocols
+	ldi	Reg0,8			; Set 8 for 6 different protocols
 	sts	FailCount,Reg0		;
 
 	ldi	Reg0,12			; Reset SecondCount
@@ -2022,8 +2023,8 @@ End_LogPage:
 	ldi	Reg0,250			; Start with 5sec Timeout
 	sts	ControlTimeout,Reg0		;
 
-	ldi	Reg0,PowerUpFail_Timeout
-	sts	PowerUpFailTimeout,Reg0
+;	ldi	Reg0,PowerUpFail_Timeout
+;	sts	PowerUpFailTimeout,Reg0
 
 	ldi	Reg0,Data_Timeout
 	sts	DataTimeout,Reg0
@@ -2039,20 +2040,22 @@ End_LogPage:
 RandomTableLoop:
 	lpm	Reg1,z+
 	lpm	Reg0,z+
-	clr	Reg3
 
-	lsl	Reg0
-	rol	Reg1
-	rol	Reg3
-	lsl	Reg0
-	rol	Reg1
-	rol	Reg3
+	lsr	Reg1
+	ror	Reg0
+	lsr	Reg1
+	ror	Reg0
+	lsr	Reg1
+	ror	Reg0
+	lsr	Reg1
+	ror	Reg0
+
 #ifdef RandomOff
 	clr	Reg1
-	clr	Reg3
+	clr	Reg0
 #endif
-	st	y+,Reg3
 	st	y+,Reg1
+	st	y+,Reg0
 
 	dec	Reg2
 	brne	RandomTableLoop
@@ -4616,13 +4619,19 @@ END_DataTest_:
 	brne	END_DataTest_
 
 DoDataFail:
-	lds	Reg0,FailCount
-	tst	Reg0
-	breq	End_FailCount
+	sbrc	F_DataFail,DataFail
+	rjmp	DoDataFail_
 
+	sbr	F_DataFail,(1<<DataFail)	; Set Flag: DataFail
+
+	ldi	Reg0,8			; Set 8 for 6 different protocols
+	sts	FailCount,Reg0		;
+
+DoDataFail_:
+	lds	Reg0,FailCount
+	cpse	Reg0,Zero
 	dec	Reg0
 	sts	FailCount,Reg0
-End_FailCount:
 
 	ldi	Reg0,Data_Timeout
 	sts	DataTimeout,Reg0
@@ -4631,7 +4640,6 @@ End_FailCount:
 	andi	Reg0,~(1<<Pin_DMX_DE)
 	sts	IOExp_OutReg1,Reg0
 
-	sbr	F_DataFail,(1<<DataFail)	; Set Flag: DataFail
 	cbr	F_PCcontrol,(1<<PCcontrol)	; Clear Flag: PCcontrol
 	cbr	F_ValidStart,(1<<ValidStart)	; Clear Flag: ValidStart
 
@@ -4782,15 +4790,11 @@ END_DataTest:
 ;*  Set DataFail Limits:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,PowerUpFailTimeout
-	tst	Reg0
-	breq	FailLimits
-
-	dec	Reg0
-	sts	PowerUpFailTimeout,Reg0
-	rjmp	End_FailLimits
-
 FailLimits:
+	lds	Reg0,FailCount
+	tst	Reg0
+	brne	ReleaseFailLimits
+
 	sbrc	F_DataFail,DataFail
 	rjmp	SetFailLimits
 
@@ -5710,7 +5714,7 @@ Modes_DataFail:
 	swap	Reg0			;
 	andi	Reg0,0x0F			; Mask high nibble
 	cpi	Reg0,0x01			; DataFail Hold?
-	brne	Modes_EndDataFail		;
+	brne	Modes_NoDataFail		;
 
 Modes_DataFailHold:
 	ret
@@ -7626,7 +7630,7 @@ Ch3_TempDerating:
 	rjmp	Ch4_TempDerating
 	cpse	Reg4,FF
 Ch4_TempDerating:
-	rcall	Mul_16x16
+	call	Mul_16x16
 	sts	Ch4_DimH,Reg3
 	sts	Ch4_DimL,Reg2
 End_TemperatureDerating:
@@ -8502,17 +8506,23 @@ Ch1_SetPWM:
 	mov	Reg9,Reg0
 
 Ch1_RandomLoop:
+	lds	Reg0,Ch1_DACH
+	lsl	Reg0
+	brcc	Ch1_RandomOk
+	ser	Reg0
+Ch1_RandomOk:
+	com	Reg0
+	push	Reg2
+	ld	Reg2,y+			; Subtract Random from Period
+	ld	Reg1,y+			;
+	call	Mul_8x16
+
 	lds	Reg5,Ch1_PerH		; Get PWM Period
 	lds	Reg4,Ch1_PerL		;
+	sub	Reg4,Reg1			;
+	sbc	Reg5,Reg2			;
 
-	ldi	Reg0,0x90
-	cp	Reg3,Reg0
-	brcc	Ch1_NoRandom
-	ld	Reg1,y+			; Subtract Random from Period
-	ld	Reg0,y+			;
-	sub	Reg4,Reg0			;
-	sbc	Reg5,Reg1			;
-Ch1_NoRandom:
+	pop	Reg2
 	ldi	Reg0,~0x03			;
 	and	Reg4,Reg0			;
 	st	z+,Reg4			; Save randomised PWM Period
@@ -8834,17 +8844,23 @@ Ch3_SetPWM:
 	mov	Reg9,Reg0
 
 Ch3_RandomLoop:
+	lds	Reg0,Ch3_DACH
+	lsl	Reg0
+	brcc	Ch3_RandomOk
+	ser	Reg0
+Ch3_RandomOk:
+	com	Reg0
+	push	Reg2
+	ld	Reg2,y+			; Subtract Random from Period
+	ld	Reg1,y+			;
+	call	Mul_8x16
+
 	lds	Reg5,Ch3_PerH		; Get PWM Period
 	lds	Reg4,Ch3_PerL		;
+	sub	Reg4,Reg1			;
+	sbc	Reg5,Reg2			;
 
-	ldi	Reg0,0x90
-	cp	Reg3,Reg0
-	brcc	Ch3_NoRandom
-	ld	Reg1,y+			; Subtract Random from Period
-	ld	Reg0,y+			;
-	sub	Reg4,Reg0			;
-	sbc	Reg5,Reg1			;
-Ch3_NoRandom:
+	pop	Reg2
 	ldi	Reg0,~0x03			;
 	and	Reg4,Reg0			;
 	st	z+,Reg4			; Save randomised PWM Period
@@ -9294,17 +9310,23 @@ Ch2_SetPWM:
 	mov	Reg9,Reg0
 
 Ch2_RandomLoop:
+	lds	Reg0,Ch2_DACH
+	lsl	Reg0
+	brcc	Ch2_RandomOk
+	ser	Reg0
+Ch2_RandomOk:
+	com	Reg0
+	push	Reg2
+	ld	Reg2,y+			; Subtract Random from Period
+	ld	Reg1,y+			;
+	call	Mul_8x16
+
 	lds	Reg5,Ch2_PerH		; Get PWM Period
 	lds	Reg4,Ch2_PerL		;
+	sub	Reg4,Reg1			;
+	sbc	Reg5,Reg2			;
 
-	ldi	Reg0,0x90
-	cp	Reg3,Reg0
-	brcc	Ch2_NoRandom
-	ld	Reg1,y+			; Subtract Random from Period
-	ld	Reg0,y+			;
-	sub	Reg4,Reg0			;
-	sbc	Reg5,Reg1			;
-Ch2_NoRandom:
+	pop	Reg2
 	ldi	Reg0,~0x03			;
 	and	Reg4,Reg0			;
 	st	z+,Reg4			; Save randomised PWM Period
@@ -9663,17 +9685,23 @@ Ch4_SetPWM:
 	mov	Reg9,Reg0
 
 Ch4_RandomLoop:
+	lds	Reg0,Ch4_DACH
+	lsl	Reg0
+	brcc	Ch4_RandomOk
+	ser	Reg0
+Ch4_RandomOk:
+	com	Reg0
+	push	Reg2
+	ld	Reg2,y+			; Subtract Random from Period
+	ld	Reg1,y+			;
+	call	Mul_8x16
+
 	lds	Reg5,Ch4_PerH		; Get PWM Period
 	lds	Reg4,Ch4_PerL		;
+	sub	Reg4,Reg1			;
+	sbc	Reg5,Reg2			;
 
-	ldi	Reg0,0x90
-	cp	Reg3,Reg0
-	brcc	Ch4_NoRandom
-	ld	Reg1,y+			; Subtract Random from Period
-	ld	Reg0,y+			;
-	sub	Reg4,Reg0			;
-	sbc	Reg5,Reg1			;
-Ch4_NoRandom:
+	pop	Reg2
 	ldi	Reg0,~0x03			;
 	and	Reg4,Reg0			;
 	st	z+,Reg4			; Save randomised PWM Period
@@ -11668,7 +11696,7 @@ DefaultSettings:
 	sts	DMXaddressH,Zero		; Default DMX Address= 1
 	sts	DMXaddressL,Zero		;
 
-	ldi	Reg1,(5-1)			; WRGB's default in M5
+	ldi	Reg1,(6-1)			; WRGB's default in M6
 	lds	Reg0,DefaultMode		;
 	dec	Reg0			;
 	cpse	Reg0,FF			;
