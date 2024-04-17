@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.11 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.11_V4.2.asm
+;*  Version   :	Application V3.12 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.12_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=11
+.equ	FW_Minor=12
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -21,16 +21,17 @@
 ;* ------------------------------------------------------------------------
 
 #define Application
-#define Bootloader
+;#define Bootloader
 
-#define CRC_Off
+;#define CRC_Off
 ;#define TESTING
 ;#define NoLEDRed
 ;#define NoLEDGreen
 
 ;#define TableFromFlash
-;#define WRGBtable_V0_1_0		; World Forum Den Haag versie 25W
+;#define WRGBtable_V0_1_0		; World Forum Den Haag versie 25W`
 ;#define WRGBtable_V27_1_0		; Versie 35W
+;#define WRGBtable_V27_1_1		; Versie 37W
 
 ;#define MeasureTWTable
 ;#define RandomOff
@@ -108,6 +109,11 @@
 ;*	DataFail bug solved
 ;*	Default Mode= M6
 ;* V3.11	Only fade to DataFail, not back to normal DMX
+;* V3.12	Modes with ControlChannel, switch Mode immedeately if Master=0
+;*	Power Calculator improved
+;*	Power Limiter improved
+;*	MaxPower 35W -> 37W
+;*	Mode M8 added
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -125,7 +131,7 @@
 ;* ------------------------------------------------------------------------
 ;* Device Modes MoodspotIII WRGB:
 ;*
-.equ	MaxModes=7		; Max DeviceMode= M7
+.equ	MaxModes=8		; Max DeviceMode= M8
 ;*
 ;* Mode M1: Master RGBW Mode
 ;* Mode M2: RGBW Mode
@@ -239,7 +245,7 @@
 
 .equ	LED_NTCTempHysteresis=2		; Hysteresis for External NTC temperature derating
 
-.equ	VBrownOut=18		; Brown-Out Voltage
+.equ	VBrownOut=42		; Brown-Out Voltage
 .equ	VBrownOutHyst=1		; Brown-Out Hysteresis
 
 .equ	VOverVoltage=52
@@ -276,7 +282,7 @@
 ;*  Hardware Dependent MoodspotIII:
 ;* ------------------------------------------------------------------------
 
-.equ	Maximum_Power=35		; 35Watt max for MoodspotIII
+.equ	Maximum_Power=37		; 37Watt max for MoodspotIII (<= 42W)
 
 .equ	Int_ADCNTCThresholdTemp=6480	; Threshold at 103degC= 6480
 .equ	Int_ADCNTCOffTemp=5728		; Fully derated at 108degC= 5728
@@ -309,17 +315,21 @@
 ;* Maximum ripplecurrent (%*256/100):
 .equ	MaxRipple=102		; 40% ripple (256*0.40= 102)
 
-;* ADC constants:
-.equ	ADCconstantVin=226		; 4*ADCref*(Rtop+Rbot)/Rbot
-
 ;* Power Calculator:
 .equ	Dfactor=332
 .equ	EfactorHF=2133
 .equ	EfactorMF=4266
 .equ	EfactorLF=10860
+.equ	IdlePower=885		; 0.57W * 6*256 = 885
 
-.equ	PowerCorr=130		; Power Correctionfactor 1,017x (*128= 130)
-.equ	IdlePower=3			; 0.011A*48*6= 3
+;* Vin/Vf Calculator:
+.equ	Ffactor=226
+
+;* Power Limiter:
+.equ	Gfactor=250
+.equ	HfactorHF=1609
+.equ	HfactorMF=3218
+.equ	HfactorLF=8191
 
 ;* ------------------------------------------------------------------------
 ;*  IO Definitions:
@@ -851,6 +861,9 @@ PCcontrolTimeout0:.BYTE 1
 TestModeTimeout1:.BYTE 1
 TestModeTimeout0:.BYTE 1
 
+MasterChannel:.BYTE 1
+MasterCounter:.BYTE 1
+
 ControlChannel:.BYTE 1
 ControlChannel_:.BYTE 1
 ControlTimeout:.BYTE 1
@@ -914,35 +927,33 @@ RX_yh:	.BYTE 1
 TX_yl:	.BYTE 1
 TX_yh:	.BYTE 1
 
+ADC_VinH:	.BYTE 1
+ADC_VinL:	.BYTE 1
+ADC_Vin0:	.BYTE 1
+VinH:	.BYTE 1
 VinL:	.BYTE 1
+
+ADC_Vch1RawH:.BYTE 1
+ADC_Vch1RawL:.BYTE 1
+ADC_Vch2RawH:.BYTE 1
+ADC_Vch2RawL:.BYTE 1
+ADC_Vch3RawH:.BYTE 1
+ADC_Vch3RawL:.BYTE 1
+ADC_Vch4RawH:.BYTE 1
+ADC_Vch4RawL:.BYTE 1
 
 ADC_Vch1H:	.BYTE 1
 ADC_Vch1L:	.BYTE 1
 ADC_Vch10:	.BYTE 1
-
 ADC_Vch2H:	.BYTE 1
 ADC_Vch2L:	.BYTE 1
 ADC_Vch20:	.BYTE 1
-
 ADC_Vch3H:	.BYTE 1
 ADC_Vch3L:	.BYTE 1
 ADC_Vch30:	.BYTE 1
-
 ADC_Vch4H:	.BYTE 1
 ADC_Vch4L:	.BYTE 1
 ADC_Vch40:	.BYTE 1
-
-Vch1CalcH:	.BYTE 1
-Vch1CalcL:	.BYTE 1
-
-Vch2CalcH:	.BYTE 1
-Vch2CalcL:	.BYTE 1
-
-Vch3CalcH:	.BYTE 1
-Vch3CalcL:	.BYTE 1
-
-Vch4CalcH:	.BYTE 1
-Vch4CalcL:	.BYTE 1
 
 Ch1_DACH:	.BYTE 1
 Ch1_DACL:	.BYTE 1
@@ -952,15 +963,6 @@ Ch3_DACH:	.BYTE 1
 Ch3_DACL:	.BYTE 1
 Ch4_DACH:	.BYTE 1
 Ch4_DACL:	.BYTE 1
-
-SetOutputOpenCount1:.BYTE 1
-SetOutputOpenCount0:.BYTE 1
-ClearOutputOpenCount1:.BYTE 1
-ClearOutputOpenCount0:.BYTE 1
-SetOutputShortCount1:.BYTE 1
-SetOutputShortCount0:.BYTE 1
-ClearOutputShortCount1:.BYTE 1
-ClearOutputShortCount0:.BYTE 1
 
 ADC_LedTempH:.BYTE 1
 ADC_LedTempL:.BYTE 1
@@ -1161,6 +1163,15 @@ PIN_PWM3En_CLR:.BYTE 1
 PIN_PWM3En_SET:.BYTE 1
 PIN_PWM4En_CLR:.BYTE 1
 PIN_PWM4En_SET:.BYTE 1
+
+State_Vf1h:	.BYTE 1
+State_Vf1l:	.BYTE 1
+State_Vf2h:	.BYTE 1
+State_Vf2l:	.BYTE 1
+State_Vf3h:	.BYTE 1
+State_Vf3l:	.BYTE 1
+State_Vf4h:	.BYTE 1
+State_Vf4l:	.BYTE 1
 
 FailCount:	.BYTE 1
 
@@ -2080,6 +2091,15 @@ RandomTableLoop:
 	ldi	yl,low(Ch4_PWM_Table)
 	sts	Ch4_yh,yh
 	sts	Ch4_yl,yl
+
+	lds	Reg0,VfMinCh1		; Set Initial Vf Voltages
+	sts	State_Vf1h,Reg0		;
+	lds	Reg0,VfMinCh2		;
+	sts	State_Vf2h,Reg0		;
+	lds	Reg0,VfMinCh3		;
+	sts	State_Vf3h,Reg0		;
+	lds	Reg0,VfMinCh4		;
+	sts	State_Vf4h,Reg0		;
 	
 	lds	Reg0,PMIC_CTRL		; Enable Low&Mid&high Level Interrupts
 	ori	Reg0,PMIC_LOLVLEN_bm|PMIC_MEDLVLEN_bm|PMIC_HILVLEN_bm;
@@ -2494,12 +2514,12 @@ End_RWHandler:
 	ldi	yh,high(CMDBuffer)		;
 	
 	lds	Reg1,FrameSize
-	rcall	BufferCopy
+	call	BufferCopy
 
 	sbr	F_DataValid,(1<<DataValid)	; Set Flag: DataValid
-	rcall	SetPCcontrol
+	call	SetPCcontrol
 
-	rcall	SetPCcontrolTimeout
+	call	SetPCcontrolTimeout
 END_CopyIZIcommand:
 
 ;* ------------------------------------------------------------------------
@@ -2631,7 +2651,7 @@ Cmd01:
 	ldi	zl,low(0x40FF*2)		; Bootloader Version address
 	ldi	zh,high(0x40FF*2)	 	;
 	ldi	Reg1,2
-	rcall	FlashCopy
+	call	FlashCopy
 
 	ldi	Reg0,FW_Major		; Application Version
 	st	y+,Reg0			;
@@ -2687,10 +2707,10 @@ Check_Version:
 	rjmp	ReplyCommandFinished
 
 Do_FWUpdate:
-	rcall	SendIZIReplyAndWait		; Send and wait for IZI-Reply to be transmitted
+	call	SendIZIReplyAndWait		; Send and wait for IZI-Reply to be transmitted
 
 	ldi	Reg0,52			; Wait 1 BitTime @ 19k2
-	rcall	Wait1us			;
+	call	Wait1us			;
 
 	ldi	Reg0,(1<<PIN_PWM1_EN)		; Outputs Off
 	sts	PortCLR_PWM1_EN,Reg0		;
@@ -2782,7 +2802,7 @@ Cmd03:
 	cpi	Reg1,Command_JumpToApplication	; Jump to Application
 	brne	Cmd03End
 
-	rcall	SendIZIReplyAndWait		; Send and wait for reply transmission te be finished
+	call	SendIZIReplyAndWait		; Send and wait for reply transmission te be finished
 
 WaitForWatchdog:
 	rjmp	WaitForWatchdog
@@ -3462,8 +3482,8 @@ ResetSecondCount:
 ;* ------------------------------------------------------------------------
 
 CalcPowerCh1:
-	clr	Reg7			; Set Reg7 to 1
-	inc	Reg7			;
+	clr	Reg8			; Set Reg8 to 1
+	inc	Reg8			;
 
 	ldi	Reg2,high(DFactor)
 	ldi	Reg1,low(DFactor)
@@ -3491,7 +3511,7 @@ CalcPowerCh1_:
 	sbc	Reg2,Zero
 	sbrs	Reg0,7			; Round up
 	rjmp	CalcPowerCh1__		;
-	add	Reg1,Reg7			;
+	add	Reg1,Reg8			;
 	adc	Reg2,Zero			;
 CalcPowerCh1__:				;
 
@@ -3499,10 +3519,14 @@ CalcPowerCh1__:				;
 	lds	Reg4,ADC_Vch1L
 	mov	Reg3,Reg2
 	mov	Reg2,Reg1
-	call	Mul_16x16
-	sbrc	Reg1,7			; Round up
-	inc	Reg2			;
-	mov	Reg6,Reg2			; Reg2= Ch1 power x6
+	call	Mul_16x16			; Reg2:1= Calculated Power *6 *256
+
+	ldi	zh,high(Efficiency_Table*2)
+	ldi	zl,low(Efficiency_Table*2)
+	call	Interpolate
+
+	mov	Reg6,Reg1
+	mov	Reg7,Reg2
 
 CalcPowerCh2:
 	ldi	Reg2,high(DFactor)
@@ -3531,7 +3555,7 @@ CalcPowerCh2_:
 	sbc	Reg2,Zero
 	sbrs	Reg0,7			; Round up
 	rjmp	CalcPowerCh2__		;
-	add	Reg1,Reg7			;
+	add	Reg1,Reg8			;
 	adc	Reg2,Zero			;
 CalcPowerCh2__:				;
 
@@ -3539,10 +3563,16 @@ CalcPowerCh2__:				;
 	lds	Reg4,ADC_Vch2L
 	mov	Reg3,Reg2
 	mov	Reg2,Reg1
-	call	Mul_16x16
-	sbrc	Reg1,7			; Round up
-	inc	Reg2			;
-	add	Reg6,Reg2			; Reg2= Ch2 power x6
+	call	Mul_16x16			; Reg2:1= Calculated Power *6 *256
+
+	ldi	zh,high(Efficiency_Table*2)
+	ldi	zl,low(Efficiency_Table*2)
+	call	Interpolate
+
+	add	Reg6,Reg1
+	adc	Reg7,Reg2
+	brcc	CalcPowerCh3
+	rjmp	CalcPowerOver
 
 CalcPowerCh3:
 	ldi	Reg2,high(DFactor)
@@ -3571,7 +3601,7 @@ CalcPowerCh3_:
 	sbc	Reg2,Zero
 	sbrs	Reg0,7			; Round up
 	rjmp	CalcPowerCh3__		;
-	add	Reg1,Reg7			;
+	add	Reg1,Reg8			;
 	adc	Reg2,Zero			;
 CalcPowerCh3__:				;
 
@@ -3579,10 +3609,15 @@ CalcPowerCh3__:				;
 	lds	Reg4,ADC_Vch3L
 	mov	Reg3,Reg2
 	mov	Reg2,Reg1
-	call	Mul_16x16
-	sbrc	Reg1,7			; Round up
-	inc	Reg2			;
-	add	Reg6,Reg2			; Reg2= Ch3 power x6
+	call	Mul_16x16			; Reg2:1= Calculated Power *6 *256
+
+	ldi	zh,high(Efficiency_Table*2)
+	ldi	zl,low(Efficiency_Table*2)
+	call	Interpolate
+
+	add	Reg6,Reg1
+	adc	Reg7,Reg2
+	brcs	CalcPowerOver
 
 CalcPowerCh4:
 	ldi	Reg2,high(DFactor)
@@ -3611,7 +3646,7 @@ CalcPowerCh4_:
 	sbc	Reg2,Zero
 	sbrs	Reg0,7			; Round up
 	rjmp	CalcPowerCh4__		;
-	add	Reg1,Reg7			;
+	add	Reg1,Reg8			;
 	adc	Reg2,Zero			;
 CalcPowerCh4__:				;
 
@@ -3619,20 +3654,31 @@ CalcPowerCh4__:				;
 	lds	Reg4,ADC_Vch4L
 	mov	Reg3,Reg2
 	mov	Reg2,Reg1
-	call	Mul_16x16
-	sbrc	Reg1,7			; Round up
-	inc	Reg2			;
-	add	Reg6,Reg2			; Reg2= Ch4 power x6
+	call	Mul_16x16			; Reg2:1= Calculated Power *6 *256
 
-;	ldi	Reg0,PowerCorr		; Power Correctionfactor
-;	mul	Reg6,Reg0			;
-;	lsl	R0			;
-;	rol	R1			;
+	ldi	zh,high(Efficiency_Table*2)
+	ldi	zl,low(Efficiency_Table*2)
+	call	Interpolate
 
-	ldi	Reg0,IdlePower		; Add Idle Power
-	add	Reg6,Reg0			;
+	add	Reg6,Reg1
+	adc	Reg7,Reg2
+	brcs	CalcPowerOver
 
-	sts	M_PowerDiv6,Reg6		; R1= Total power x6
+	ldi	Reg0,low(IdlePower)		; Add IdlePower
+	ldi	Reg1,high(IdlePower)		;
+	add	Reg0,Reg6
+	adc	Reg1,Reg7
+	brcs	CalcPowerOver
+
+	sbrc	Reg0,7			; Round
+	inc	Reg1			;
+	
+	sts	M_PowerDiv6,Reg1		; Total power x6
+	rjmp	End_PowerCalc
+
+CalcPowerOver:
+	sts	M_PowerDiv6,FF	
+End_PowerCalc:
 	
 ;* ------------------------------------------------------------------------
 ;*  One Minute Counter:
@@ -4001,13 +4047,30 @@ Sync2_Ok:
 End_TimerSynchronisation:
 
 ;* ------------------------------------------------------------------------
+;*  Vin Calculator:
+;* ------------------------------------------------------------------------
+
+	lds	Reg2,ADC_VinH
+	lds	Reg1,ADC_VinL
+	ldi	Reg0,Ffactor
+	call	Mul_8x16
+	lsr	Reg2
+	ror	Reg1
+	lsr	Reg2
+	ror	Reg1
+	sts	VinH,Reg2
+	sts	VinL,Reg1
+
+	sts	M_Vin,Reg2
+
+;* ------------------------------------------------------------------------
 ;*  Brownout/OverVoltage handler:
 ;* ------------------------------------------------------------------------
 
 	sbrs	F_ADCok,ADCok
 	rjmp	End_BrownOut
 
-	lds	Reg0,M_Vin
+	lds	Reg0,VinH
 
 	ldi	Reg1,VBrownOut
 	sbrc	F_BrownOut,BrownOut
@@ -4029,191 +4092,199 @@ End_TimerSynchronisation:
 End_BrownOut:
 
 ;* ------------------------------------------------------------------------
-;*  Output Voltage Predictor:
+;*  Measure Forward Voltages:
 ;* ------------------------------------------------------------------------
 
-#ifdef khkhk
-	lds	Reg3,VfMaxCh1		; Calculate LED Forward Voltage
-	lds	Reg4,VfMinCh1		; VF= ((VFm/VFl)*PWM)/256+VFl
-	sub	Reg3,Reg4			;
-	lds	Reg5,DIM_Ch1_Filt_H		; Assume Iled is lineair with PWM
-	mul	Reg3,Reg5			;
-	add	R1,Reg4			; R1= VF*4
+	lds	Reg0,ADC_Vch1RawH
+	cpi	Reg0,4
+	brcs	VfCh1low
 
-	mul	R1,Reg5			; Multiply Vf*PWM
-	mov	Reg0,R0			; And add to Result
-	mov	Reg1,R1			;
-	clr	Reg2			;
+	ldi	zh,high(Ch1_PWM_Table)
+	ldi	zl,low(Ch1_PWM_Table)
 
-	lds	Reg3,VfMaxCh2
-	lds	Reg4,VfMinCh2
-	sub	Reg3,Reg4
-	lds	Reg5,DIM_Ch2_Filt_H
-	mul	Reg3,Reg5
-	add	R1,Reg4
+	ld	Reg1,z+			; Get PER
+	ld	Reg2,z+			;
+	ldi	Reg0,Ffactor
+	call	Mul_8x16
 
-	mul	R1,Reg5
-	add	Reg0,R0
-	adc	Reg1,R1
-	adc	Reg2,Zero
+	adiw	zh:zl,2			; Pointer to LF PWM
+	sbrs	F_EnableLF1,EnableLF1
+	adiw	zh:zl,2			; Pointer to MF PWM
+	sbrs	F_EnableMF1,EnableMF1
+	adiw	zh:zl,2			; Pointer to HF PWM
 
-	lds	Reg3,VfMaxCh3
-	lds	Reg4,VfMinCh3
-	sub	Reg3,Reg4
-	lds	Reg5,DIM_Ch3_Filt_H
-	mul	Reg3,Reg5
-	add	R1,Reg4
+	ld	Reg3,z+			; Get PWM
+	ld	Reg4,z+			;
+	clr	Reg5
+	call	Div_24_24
 
-	mul	R1,Reg5
-	add	Reg0,R0
-	adc	Reg1,R1
-	adc	Reg2,Zero
+	lds	Reg3,ADC_Vch1RawH
+	lds	Reg2,ADC_Vch1RawL
+	mov	Reg5,Reg1
+	mov	Reg4,Reg0
+	call	Mul_16x16
 
-	lds	Reg3,VfMaxCh4
-	lds	Reg4,VfMinCh4
-	sub	Reg3,Reg4
-	lds	Reg5,DIM_Ch4_Filt_H
-	mul	Reg3,Reg5
-	add	R1,Reg4
+	lsr	Reg2
+	ror	Reg1
+	lsr	Reg2
+	ror	Reg1
+	mov	zh,Reg2
+	mov	zl,Reg1
+	lds	Reg1,State_Vf1h
+	lds	Reg0,State_Vf1l
+	ldi	Reg2,6
+	call	Filter_LP
+	sts	State_Vf1h,Reg1		; Reg1:0= Vf_Ch1 * 2^16
+	sts	State_Vf1l,Reg0		;
+VfCh1low:
 
-	mul	R1,Reg5
-	add	Reg0,R0
-	adc	Reg1,R1
-	adc	Reg2,Zero
+	lds	Reg0,ADC_Vch2RawH
+	cpi	Reg0,4
+	brcs	VfCh2low
 
-	cpse	Reg2,Zero
-	ser	Reg1
-	cpse	Reg2,Zero
-	ser	Reg0
+	ldi	zh,high(Ch2_PWM_Table)
+	ldi	zl,low(Ch2_PWM_Table)
 
-	sts	Vch1CalcH,Reg1
-	sts	Vch1CalcL,Reg0
-#endif
+	ld	Reg1,z+
+	ld	Reg2,z+
+	ldi	Reg0,Ffactor
+	call	Mul_8x16
+
+	adiw	zh:zl,2
+	sbrs	F_EnableLF2,EnableLF2
+	adiw	zh:zl,2
+	sbrs	F_EnableMF2,EnableMF2
+	adiw	zh:zl,2
+
+	ld	Reg3,z+
+	ld	Reg4,z+
+	clr	Reg5
+	call	Div_24_24
+
+	mov	Reg5,Reg1
+	mov	Reg4,Reg0
+	lds	Reg3,ADC_Vch2RawH
+	lds	Reg2,ADC_Vch2RawL
+	call	Mul_16x16
+
+	lsr	Reg2
+	ror	Reg1
+	lsr	Reg2
+	ror	Reg1
+	mov	zh,Reg2
+	mov	zl,Reg1
+	lds	Reg1,State_Vf2h
+	lds	Reg0,State_Vf2l
+	ldi	Reg2,6
+	call	Filter_LP
+	sts	State_Vf2h,Reg1
+	sts	State_Vf2l,Reg0
+VfCh2low:
+
+	lds	Reg0,ADC_Vch3RawH
+	cpi	Reg0,4
+	brcs	VfCh3low
+
+	ldi	zh,high(Ch3_PWM_Table)
+	ldi	zl,low(Ch3_PWM_Table)
+
+	ld	Reg1,z+
+	ld	Reg2,z+
+	ldi	Reg0,Ffactor
+	call	Mul_8x16
+
+	adiw	zh:zl,2
+	sbrs	F_EnableLF3,EnableLF3
+	adiw	zh:zl,2
+	sbrs	F_EnableMF3,EnableMF3
+	adiw	zh:zl,2
+
+	ld	Reg3,z+
+	ld	Reg4,z+
+	clr	Reg5
+	call	Div_24_24
+
+	mov	Reg5,Reg1
+	mov	Reg4,Reg0
+	lds	Reg3,ADC_Vch3RawH
+	lds	Reg2,ADC_Vch3RawL
+	call	Mul_16x16
+
+	lsr	Reg2
+	ror	Reg1
+	lsr	Reg2
+	ror	Reg1
+	mov	zh,Reg2
+	mov	zl,Reg1
+	lds	Reg1,State_Vf3h
+	lds	Reg0,State_Vf3l
+	ldi	Reg2,6
+	call	Filter_LP
+	sts	State_Vf3h,Reg1
+	sts	State_Vf3l,Reg0
+VfCh3low:
+
+	lds	Reg0,ADC_Vch4RawH
+	cpi	Reg0,5
+	brcs	VfCh4low
+
+	ldi	zh,high(Ch4_PWM_Table)
+	ldi	zl,low(Ch4_PWM_Table)
+
+	ld	Reg1,z+
+	ld	Reg2,z+
+	ldi	Reg0,Ffactor
+	call	Mul_8x16
+
+	adiw	zh:zl,2
+	sbrs	F_EnableLF4,EnableLF4
+	adiw	zh:zl,2
+	sbrs	F_EnableMF4,EnableMF4
+	adiw	zh:zl,2
+
+	ld	Reg3,z+
+	ld	Reg4,z+
+	clr	Reg5
+	call	Div_24_24
+
+	mov	Reg5,Reg1
+	mov	Reg4,Reg0
+	lds	Reg3,ADC_Vch4RawH
+	lds	Reg2,ADC_Vch4RawL
+	call	Mul_16x16
+
+	lsr	Reg2
+	ror	Reg1
+	lsr	Reg2
+	ror	Reg1
+	mov	zh,Reg2
+	mov	zl,Reg1
+	lds	Reg1,State_Vf4h
+	lds	Reg0,State_Vf4l
+	ldi	Reg2,6
+	call	Filter_LP
+	sts	State_Vf4h,Reg1
+	sts	State_Vf4l,Reg0
+VfCh4low:
 
 ;* ------------------------------------------------------------------------
-;*  Set Output Error Flags:
+;*  Master Off Counter:
 ;* ------------------------------------------------------------------------
 
-#ifdef dfgsf
-	ldi	Reg0,high(10*50)		; Conclusions after 10sec
-	mov	Reg5,Reg0			;
-	ldi	Reg0,low(10*50)		;
-	mov	Reg4,Reg0			;
-	lds	Reg1,SetOutputOpenCount1
-	lds	Reg0,SetOutputOpenCount0
+	lds	Reg0,MasterChannel
+	tst	Reg0
+	brne	MasterZero
 
-	lds	Reg3,Vch1CalcH		; Get calculated Vsd
-	lds	Reg2,Vch1H			; Get measured Vsd
+	lds	Reg0,MasterCounter
+	inc	Reg0
+	breq	End_MasterCounter
+	sts	MasterCounter,Reg0
 
-	sub	Reg2,Reg3			;
-	brcs	NoOutputOpen		;
-	cpi	Reg2,(3*4)			; Fault if >=3V Difference
-	brcs	NoOutputOpen		;
+	rjmp	End_MasterCounter
 
-	adiw	Reg1:Reg0,1
-	cp	Reg0,Reg4
-	cpc	Reg1,Reg5
-	brcs	End_SetOutputOpen
-
-	mov	Reg0,Reg4
-	mov	Reg1,Reg5
-	sbr	F_OutputOpen,(1<<OutputOpen)	; Set Flag OutputOpen if MeasuredVsd >= 3V + CalculatedVsd
-	rjmp	End_SetOutputOpen
-NoOutputOpen:
-	clr	Reg1
-	clr	Reg0
-End_SetOutputOpen:
-	sts	SetOutputOpenCount1,Reg1
-	sts	SetOutputOpenCount0,Reg0
-
-	push	Reg2
-	mov	Reg2,Reg3
-	pop	Reg3
-
-	lds	Reg1,ClearOutputOpenCount1
-	lds	Reg0,ClearOutputOpenCount0
-
-	lds	Reg3,Vch1H			; Get measured Vsd
-	tst	Reg2
-	breq	OutputOff1
-
-	subi	Reg2,(256-(2*4))		; Add 2V to calculated Vsd
-	sub	Reg2,Reg5
-	brcs	OutputHigh
-
-	adiw	Reg1:Reg0,1
-	cp	Reg0,Reg4
-	cpc	Reg1,Reg5
-	brcs	End_ClearOutputOpen
-
-	mov	Reg0,Reg4
-	mov	Reg1,Reg5
-	cbr	F_OutputOpen,(1<<OutputOpen)
-	rjmp	End_ClearOutputOpen
-OutputHigh:
-OutputOff1:
-	clr	Reg1
-	clr	Reg0
-End_ClearOutputOpen:
-	sts	ClearOutputOpenCount1,Reg1
-	sts	ClearOutputOpenCount0,Reg0
-
-
-	lds	Reg3,Vch1H			; Get measured Vsd
-	lds	Reg2,Vch1CalcH		; Get calculated Vsd
-	lds	Reg1,SetOutputShortCount1
-	lds	Reg0,SetOutputShortCount0
-
-	tst	Reg2
-	breq	NoOutputShort
-
-	sub	Reg2,Reg3			;
-	brcs	NoOutputShort		;
-	cpi	Reg2,(3*4)			; Fault if >=3V Difference
-	brcs	NoOutputShort		;
-
-	adiw	Reg1:Reg0,1
-	cp	Reg0,Reg4
-	cpc	Reg1,Reg5
-	brcs	End_SetOutputShort
-
-	mov	Reg0,Reg4
-	mov	Reg1,Reg5
-	sbr	F_OutputShort,(1<<OutputShort)	; Set Flag OutputShort if MeasuredVsd >= 3V + CalculatedVsd
-	rjmp	End_SetOutputShort
-NoOutputShort:
-	clr	Reg1
-	clr	Reg0
-End_SetOutputShort:
-	sts	SetOutputShortCount1,Reg1
-	sts	SetOutputShortCount0,Reg0
-
-	ldi	Reg0,(2*4)			; Add 2V to measured Vsd
-	add	Reg3,Reg0			;	
-
-	lds	Reg2,Vch1CalcH		; Get calculated Vsd
-	lds	Reg1,ClearOutputShortCount1
-	lds	Reg0,ClearOutputShortCount0
-
-	cp	Reg3,Reg2
-	brcs	OutputOff2
-	
-	adiw	Reg1:Reg0,1
-	cp	Reg0,Reg4
-	cpc	Reg1,Reg5
-	brcs	End_ClearOutputShort
-
-	mov	Reg0,Reg4
-	mov	Reg1,Reg5
-	cbr	F_OutputShort,(1<<OutputShort)	; Clear Flag OutputShort
-	rjmp	End_ClearOutputShort
-OutputOff2:
-	clr	Reg1
-	clr	Reg0
-End_ClearOutputShort:
-	sts	ClearOutputShortCount1,Reg1
-	sts	ClearOutputShortCount0,Reg0
-#endif
+MasterZero:
+	sts	MasterCounter,Zero
+End_MasterCounter:
 
 ;* ------------------------------------------------------------------------
 ;*  PC Control Timeout:
@@ -6538,6 +6609,8 @@ Mode_M6:
 	rjmp	No_Mode_M6
 
 Mode_M6_:
+	sts	MasterChannel,Reg4
+
 	mov	Reg0,Reg9
 	sts	ControlChannel,Reg0
 
@@ -6583,6 +6656,14 @@ Mode_M6_TTW_:
 Mode_M6_TrueWD:
 	sts	ControlMode_,Zero
 
+	lds	zl,MasterCounter
+	cpi	zl,50
+	brcs	Mode_M6_TrueWD____
+
+	sts	ControlTimeout,Zero
+	sts	ControlMode,Reg0
+
+Mode_M6_TrueWD____:
 	lds	Reg0,ControlMode
 	cp	Reg0,FF
 	breq	End_Mode_M6_TrueWD
@@ -6669,6 +6750,14 @@ Mode_M6_TrueTW:
 	ldi	Reg0,1
 	sts	ControlMode_,Reg0
 
+	lds	zl,MasterCounter
+	cpi	zl,50
+	brcs	Mode_M6_TrueTW____
+
+	sts	ControlTimeout,Zero
+	sts	ControlMode,Reg0
+
+Mode_M6_TrueTW____:
 	lds	Reg0,ControlMode
 	cp	Reg0,FF
 	brne	Mode_M6_TrueTW___
@@ -6768,6 +6857,14 @@ Mode_M6_MRGBW:
 	ldi	Reg0,2
 	sts	ControlMode_,Reg0
 
+	lds	zl,MasterCounter
+	cpi	zl,50
+	brcs	Mode_M6_MRGBW____
+
+	sts	ControlTimeout,Zero
+	sts	ControlMode,Reg0
+
+Mode_M6_MRGBW____:
 	lds	Reg0,ControlMode
 	cp	Reg0,FF
 	brne	Mode_M6_MRGBW_	
@@ -6908,6 +7005,8 @@ Mode_M7:
 	rjmp	No_Mode_M7
 
 Mode_M7_:
+	sts	MasterChannel,Reg4
+
 	lds	Reg0,DMX_Ch7
 	sts	ControlChannel,Reg0
 
@@ -6953,6 +7052,14 @@ Mode_M7_TTW_:
 Mode_M7_TrueWD:
 	sts	ControlMode_,Zero
 
+	lds	zl,MasterCounter
+	cpi	zl,50
+	brcs	Mode_M7_TrueWD___
+
+	sts	ControlTimeout,Zero
+	sts	ControlMode,Reg0
+
+Mode_M7_TrueWD___:
 	lds	Reg0,ControlMode
 	cp	Reg0,FF
 	breq	End_Mode_M7_TrueWD
@@ -7041,6 +7148,14 @@ Mode_M7_TrueTW:
 	ldi	Reg0,1
 	sts	ControlMode_,Reg0
 
+	lds	zl,MasterCounter
+	cpi	zl,50
+	brcs	Mode_M7_TrueTW____
+
+	sts	ControlTimeout,Zero
+	sts	ControlMode,Reg0
+
+Mode_M7_TrueTW____:
 	lds	Reg0,ControlMode
 	cp	Reg0,FF
 	brne	Mode_M7_TrueTW___
@@ -7136,6 +7251,14 @@ Mode_M7_MRGBW:
 	ldi	Reg0,2
 	sts	ControlMode_,Reg0
 
+	lds	zl,MasterCounter
+	cpi	zl,50
+	brcs	Mode_M7_MRGBW____
+
+	sts	ControlTimeout,Zero
+	sts	ControlMode,Reg0
+
+Mode_M7_MRGBW____:
 	lds	Reg0,ControlMode
 	cp	Reg0,FF
 	brne	Mode_M7_MRGBW_	
@@ -7257,6 +7380,77 @@ End_Mode_M7_MRGBW:
 No_Mode_M7:
 
 ;* ------------------------------------------------------------------------
+;*  Mode M8: TrueWD 1800-3000K Mode:
+;*   DMX1= Level
+;*   Ch1= Red
+;*   Ch2= Green
+;*   Ch3= Blue
+;*   Ch4= White
+;* ------------------------------------------------------------------------
+
+Mode_M8:
+	cpi	Reg0,7
+	brne	No_Mode_M8
+
+	sbrc	F_IdentifyActive,IdentifyActive
+	rjmp	Mode_M8_Identify
+
+	cp	Reg2,Zero
+	cpc	Reg3,FF
+	breq	Mode_M8_
+
+Mode_M8_Fail:
+	lds	Reg0,DataFailMode
+	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
+	swap	Reg0			;
+	andi	Reg0,0x0F			; Mask high nibble
+	breq	Mode_M8_FailOff
+
+Mode_M8_FailMax:
+	cp	Reg4,Reg2			; DMX1 to max
+	brcc	Mode_M8_Ok1			;
+	mov	Reg4,Reg2			;
+Mode_M8_Ok1:				;
+
+	cp	Reg5,Reg2			; DMX2 to max
+	brcc	Mode_M8_Ok2			;
+	mov	Reg5,Reg2			;
+Mode_M8_Ok2:				;
+
+	rjmp	Mode_M8_
+
+Mode_M8_FailOff:
+	cp	Reg3,Reg4			; DMX1 to min
+	brcc	Mode_M8_Ok3			;
+	mov	Reg4,Reg3			;
+Mode_M8_Ok3:				;
+
+Mode_M8_:
+	sts	Ch1_DmxH,Reg4
+	sts	Ch1_DmxL,Reg4
+
+	lds	Reg0,EmitterCCT3000
+	subi	Reg0,40
+	mul	Reg0,Reg4
+	ldi	Reg0,40
+	add	R1,Reg0
+	sts	Ch2_DmxH,R1
+	sts	Ch2_DmxL,R0
+		
+	ret
+
+Mode_M8_Identify:
+	sts	Ch1_DmxH,Reg1
+	sts	Ch1_DmxL,Reg1
+
+	lds	Reg0,EmitterCCT3000
+	sts	Ch2_DmxH,Reg0
+	sts	Ch2_DmxL,Reg0
+	
+	ret
+No_Mode_M8:
+
+;* ------------------------------------------------------------------------
 
 	ret
 	
@@ -7292,6 +7486,9 @@ CalculateDIM:
 	sts	DIM_Ch1_Filt_H,Reg1		; Store 16bit Filter output
 	sts	DIM_Ch1_Filt_L,Reg0		;
 
+	ldi	zh,high(2*DimCurve)		; Start of DimmingTable
+	ldi	zl,low(2*DimCurve)		;
+
 	sbrs	F_TestMode,TestMode
 	call	Interpolate16
 	
@@ -7320,6 +7517,9 @@ CalculateDIM:
 	sts	DIM_Ch2_Filt_H,Reg1		; Store 16bit Filter output
 	sts	DIM_Ch2_Filt_L,Reg0		;
 
+	ldi	zh,high(2*DimCurve)		; Start of DimmingTable
+	ldi	zl,low(2*DimCurve)		;
+
 	sbrs	F_TestMode,TestMode
 	call	Interpolate16
 	
@@ -7345,6 +7545,9 @@ CalculateDIM:
 	sts	DIM_Ch3_Filt_H,Reg1		; Store 16bit Filter output
 	sts	DIM_Ch3_Filt_L,Reg0		;
 
+	ldi	zh,high(2*DimCurve)		; Start of DimmingTable
+	ldi	zl,low(2*DimCurve)		;
+
 	sbrs	F_TestMode,TestMode
 	call	Interpolate16
 	
@@ -7369,6 +7572,9 @@ CalculateDIM:
 
 	sts	DIM_Ch4_Filt_H,Reg1		; Store 16bit Filter output
 	sts	DIM_Ch4_Filt_L,Reg0		;
+
+	ldi	zh,high(2*DimCurve)		; Start of DimmingTable
+	ldi	zl,low(2*DimCurve)		;
 
 	sbrs	F_TestMode,TestMode
 	call	Interpolate16
@@ -7500,9 +7706,6 @@ END_TWChangeOver:
 ;* ------------------------------------------------------------------------
 
 Interpolate16:
-	ldi	zh,high(2*DimCurve)		; Start of DimmingTable
-	ldi	zl,low(2*DimCurve)		;
-
 	add	zl,Reg1			; Add 2 x DMX HighByte for 16 bit table index
 	adc	zh,Zero			;
 	add	zl,Reg1			;
@@ -7524,6 +7727,28 @@ Interpolate16:
 
 	mov	Reg0,Reg1
 	mov	Reg1,Reg2
+
+	ret
+
+;* ------------------------------------------------------------------------
+;*  Function  :Interpolate
+;*  Purpose   :Interpolate 16 bit value in 8 bit input table and get 16bit result
+;*  Arguments :Reg2:1= Input
+;*  Uses      :Reg4, Reg3, R1:R0, zh:zl
+;*  Returns   :Reg2:1= Output
+;* ------------------------------------------------------------------------
+
+Interpolate:
+	add	zl,Reg2			; Add HighByte
+	adc	zh,Zero			;
+
+	lpm	Reg4,z+			; Get 1st point
+	lpm	Reg3,z			; Get 2nd point
+
+	sub	Reg3,Reg4			; Linear interpolation:
+	mul	Reg3,Reg1
+	add	Reg1,R0			; Add result to 1st point 
+	adc	Reg2,R1			;
 
 	ret
 
@@ -7687,9 +7912,9 @@ TempOk:					; Reg0= Temperature rise above 25degC
 	mul	Reg1,Reg2			;
 	mov	Reg2,R1			;
 	mov	Reg1,R0			;
-	rcall	Mul_8x16			;
+	call	Mul_8x16			;
 	lds	Reg0,Ch1_PwmH		;
-	rcall	Mul_8x16			;
+	call	Mul_8x16			;
 	lsr	Reg2			; Divide by 2^20
 	lsr	Reg2			;
 	lsr	Reg2			;
@@ -7707,13 +7932,13 @@ Ch1_NoTjSimulation:
 	sbrc	F_TestMode,TestMode		; not if TestMode Active
 	ser	Reg0			;
 	cpse	Reg0,FF			;
-	rcall	Mul_8x16			;
+	call	Mul_8x16			;
 
 	lds	Reg0,SensCh1		; Apply RGBW Sensitivity
 	sbrc	F_TunableMode,TunableMode	;
 	lds	Reg0,TWSens			; Or TW Sensitivity
 	cpse	Reg0,FF			;
-	rcall	Mul_8x16			;
+	call	Mul_8x16			;
 #endif
 
 	mov	Reg5,Reg2			;
@@ -7734,11 +7959,11 @@ Ch1_NoTjSimulation:
 	mov	Reg2,Reg1
 	mov	Reg1,Reg0
 	lds	Reg0,Ch1_CorrTemp		; ((White@120C/Red@120C)-1)/Trisemax*2^14
-	rcall	Mul_8x16			; =((0.88/0.41)-1)/95*2^14=198
+	call	Mul_8x16			; =((0.88/0.41)-1)/95*2^14=198
 
 	mov	Reg3,Reg2			; Apply Temperature Correction
 	mov	Reg2,Reg1			;
-	rcall	Mul_16x16			;
+	call	Mul_16x16			;
 	clr	Reg6			; Divide by 2^14
 	lsl	Reg1			;
 	rol	Reg2			;
@@ -8163,68 +8388,240 @@ End_Parallel1:
 ;*  Power Limiter:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg0,Ch1_DACH
-	lds	Reg1,VfMaxCh1
-	mul	Reg0,Reg1
-	mov	Reg5,R1
-	mov	Reg4,R0
-	lds	Reg3,Ch1_PwmH
-	lds	Reg2,Ch1_PwmL
-	rcall	Mul_16x16
+PowerLimCh1:
+	lds	Reg2,Ch1_DACH
+	lds	Reg1,Ch1_DACL
+	ldi	Reg0,Gfactor
+	call	Mul_8x16
 
-	mov	Reg9,Reg3
-	mov	Reg8,Reg2
+	mov	Reg3,Reg2
+	mov	Reg2,Reg1
 
-	lds	Reg0,Ch2_DACH
-	lds	Reg1,VfMaxCh2
-	mul	Reg0,Reg1
-	mov	Reg5,R1
-	mov	Reg4,R0
-	lds	Reg3,Ch2_PwmH
-	lds	Reg2,Ch2_PwmL
-	rcall	Mul_16x16
+	ldi	Reg1,high(HfactorLF)
+	ldi	Reg0,low(HfactorLF)
 
-	add	Reg8,Reg2
-	adc	Reg9,Reg3
+	sbrc	F_EnableLF1,EnableLF1
+	rjmp	PowerLimCh1_
 
-	lds	Reg0,Ch3_DACH
-	lds	Reg1,VfMaxCh3
-	mul	Reg0,Reg1
-	mov	Reg5,R1
-	mov	Reg4,R0
-	lds	Reg3,Ch3_PwmH
-	lds	Reg2,Ch3_PwmL
-	rcall	Mul_16x16
+	ldi	Reg1,high(HfactorMF)
+	ldi	Reg0,low(HfactorMF)
 
-	add	Reg8,Reg2
-	adc	Reg9,Reg3
+	sbrc	F_EnableMF1,EnableMF1
+	rjmp	PowerLimCh1_
 
-	lds	Reg0,Ch4_DACH
-	lds	Reg1,VfMaxCh4
-	mul	Reg0,Reg1
-	mov	Reg5,R1
-	mov	Reg4,R0
-	lds	Reg3,Ch4_PwmH
-	lds	Reg2,Ch4_PwmL
-	rcall	Mul_16x16
+	ldi	Reg1,high(HfactorHF)
+	ldi	Reg0,low(HfactorHF)
 
-	add	Reg8,Reg2
-	adc	Reg9,Reg3
+PowerLimCh1_:
+	sub	Reg2,Reg0
+	sbc	Reg3,Reg1
 
-	mov	Reg2,Reg9
-	mov	Reg1,Reg8
-	ldi	Reg0,MaxCurrentLF		; Get max Current (A*256)
-	rcall	Mul_8x16			; Reg2:1= Prognosed Power*256 (W)
+	lds	Reg5,State_Vf1h
+	lds	Reg4,State_Vf1l
+	call	Mul_16x16
 
-	clr	Reg5
-	mov	Reg4,Reg2
-	mov	Reg3,Reg1
-	lds	Reg2,EmitterMaxP
+	lds	Reg5,Ch1_PwmH		;
+	lds	Reg4,Ch1_PwmL		;
+	call	Mul_16x16			; Reg3:2 = Ch1 Power* 256
+
+	ldi	Reg0,6			; *6
+	mul	Reg2,Reg0			;
+	mov	Reg1,R0			;
+	mov	Reg2,R1			;
+	ldi	Reg0,6			;
+	mul	Reg3,Reg0			;
+	add	Reg2,R0			;
+	cpse	R1,Zero
+	ser	Reg2
+
+	ldi	zh,high(Efficiency_Table*2)
+	ldi	zl,low(Efficiency_Table*2)
+	call	Interpolate
+	
+	mov	yl,Reg1
+	mov	yh,Reg2
+	clr	Reg9
+
+PowerLimCh2:
+	lds	Reg2,Ch2_DACH
+	lds	Reg1,Ch2_DACL
+	ldi	Reg0,Gfactor
+	call	Mul_8x16
+
+	mov	Reg3,Reg2
+	mov	Reg2,Reg1
+
+	ldi	Reg1,high(HfactorLF)
+	ldi	Reg0,low(HfactorLF)
+
+	sbrc	F_EnableLF2,EnableLF2
+	rjmp	PowerLimCh2_
+
+	ldi	Reg1,high(HfactorMF)
+	ldi	Reg0,low(HfactorMF)
+
+	sbrc	F_EnableMF2,EnableMF2
+	rjmp	PowerLimCh2_
+
+	ldi	Reg1,high(HfactorHF)
+	ldi	Reg0,low(HfactorHF)
+
+PowerLimCh2_:
+	sub	Reg2,Reg0
+	sbc	Reg3,Reg1
+
+	lds	Reg5,State_Vf2h
+	lds	Reg4,State_Vf2l
+	call	Mul_16x16
+
+	lds	Reg5,Ch2_PwmH		;
+	lds	Reg4,Ch2_PwmL		;
+	call	Mul_16x16			; Reg3:2 = Ch2 Power* 256
+
+	ldi	Reg0,6			; *6
+	mul	Reg2,Reg0			;
+	mov	Reg1,R0			;
+	mov	Reg2,R1			;
+	ldi	Reg0,6			;
+	mul	Reg3,Reg0			;
+	add	Reg2,R0			;
+	cpse	R1,Zero
+	ser	Reg2
+
+	ldi	zh,high(Efficiency_Table*2)
+	ldi	zl,low(Efficiency_Table*2)
+	call	Interpolate
+		
+	add	yl,Reg1
+	adc	yh,Reg2
+	adc	Reg9,Zero
+
+PowerLimCh3:
+	lds	Reg2,Ch3_DACH
+	lds	Reg1,Ch3_DACL
+	ldi	Reg0,Gfactor
+	call	Mul_8x16
+
+	mov	Reg3,Reg2
+	mov	Reg2,Reg1
+
+	ldi	Reg1,high(HfactorLF)
+	ldi	Reg0,low(HfactorLF)
+
+	sbrc	F_EnableLF3,EnableLF3
+	rjmp	PowerLimCh3_
+
+	ldi	Reg1,high(HfactorMF)
+	ldi	Reg0,low(HfactorMF)
+
+	sbrc	F_EnableMF3,EnableMF3
+	rjmp	PowerLimCh3_
+
+	ldi	Reg1,high(HfactorHF)
+	ldi	Reg0,low(HfactorHF)
+
+PowerLimCh3_:
+	sub	Reg2,Reg0
+	sbc	Reg3,Reg1
+
+	lds	Reg5,State_Vf3h
+	lds	Reg4,State_Vf3l
+	call	Mul_16x16
+
+	lds	Reg5,Ch3_PwmH		;
+	lds	Reg4,Ch3_PwmL		;
+	call	Mul_16x16			; Reg3:2 = Ch3 Power* 256
+	
+	ldi	Reg0,6			; *6
+	mul	Reg2,Reg0			;
+	mov	Reg1,R0			;
+	mov	Reg2,R1			;
+	ldi	Reg0,6			;
+	mul	Reg3,Reg0			;
+	add	Reg2,R0			;
+	cpse	R1,Zero
+	ser	Reg2
+
+	ldi	zh,high(Efficiency_Table*2)
+	ldi	zl,low(Efficiency_Table*2)
+	call	Interpolate
+		
+	add	yl,Reg1
+	adc	yh,Reg2
+	adc	Reg9,Zero
+
+PowerLimCh4:
+	lds	Reg2,Ch4_DACH
+	lds	Reg1,Ch4_DACL
+	ldi	Reg0,Gfactor
+	call	Mul_8x16
+
+	mov	Reg3,Reg2
+	mov	Reg2,Reg1
+
+	ldi	Reg1,high(HfactorLF)
+	ldi	Reg0,low(HfactorLF)
+
+	sbrc	F_EnableLF4,EnableLF4
+	rjmp	PowerLimCh4_
+
+	ldi	Reg1,high(HfactorMF)
+	ldi	Reg0,low(HfactorMF)
+
+	sbrc	F_EnableMF4,EnableMF4
+	rjmp	PowerLimCh4_
+
+	ldi	Reg1,high(HfactorHF)
+	ldi	Reg0,low(HfactorHF)
+
+PowerLimCh4_:
+	sub	Reg2,Reg0
+	sbc	Reg3,Reg1
+
+	lds	Reg5,State_Vf4h
+	lds	Reg4,State_Vf4l
+	call	Mul_16x16
+
+	lds	Reg5,Ch4_PwmH		;
+	lds	Reg4,Ch4_PwmL		;
+	call	Mul_16x16			; Reg3:2 = Ch4 Power* 256
+	
+	ldi	Reg0,6			; *6
+	mul	Reg2,Reg0			;
+	mov	Reg1,R0			;
+	mov	Reg2,R1			;
+	ldi	Reg0,6			;
+	mul	Reg3,Reg0			;
+	add	Reg2,R0			;
+	cpse	R1,Zero
+	ser	Reg2
+
+	ldi	zh,high(Efficiency_Table*2)
+	ldi	zl,low(Efficiency_Table*2)
+	call	Interpolate
+		
+	add	yl,Reg1
+	adc	yh,Reg2
+	adc	Reg9,Zero
+
+	ldi	Reg0,low(IdlePower)		; Add IdlePower
+	ldi	Reg1,high(IdlePower)		;
+	add	yl,Reg0			;
+	adc	yh,Reg1			;
+	adc	Reg9,Zero
+
+	mov	Reg5,Reg9
+	mov	Reg4,yh
+	mov	Reg3,yl
+	lds	Reg1,EmitterMaxP
 	ldi	Reg0,Maximum_Power
-	cp	Reg0,Reg2
-	brcc	MaxPowerOk
-	mov	Reg2,Reg0
-MaxPowerOk:
+	cp	Reg0,Reg1
+	brcc	MaxPowerOk1
+	mov	Reg1,Reg0
+MaxPowerOk1:
+	ldi	Reg0,6
+	mul	Reg1,Reg0
+	mov	Reg2,R0
 	clr	Reg1
 	clr	Reg0
 	rcall	Div_24_24
@@ -8360,14 +8757,14 @@ End_Ch1_SetFreqFlags:
 	lpm	Reg3,z+
 	lpm	Reg5,z
 
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	rcall	InterpolateLFMF		;  DAC already in Reg2:Reg1
 	sts	Ch1_LFMFCompFactorH,Reg4
 	sts	Ch1_LFMFCompFactorL,Reg3
 
 	mov	Reg4,Reg6
 	mov	Reg3,Reg5
 
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	rcall	InterpolateLFMF		;  DAC already in Reg2:Reg1
 	sts	Ch1_MFHFCompFactorH,Reg4
 	sts	Ch1_MFHFCompFactorL,Reg3
 
@@ -8695,14 +9092,14 @@ End_Ch3_SetFreqFlags:
 	lpm	Reg3,z+
 	lpm	Reg5,z
 
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	rcall	InterpolateLFMF		;  DAC already in Reg2:Reg1
 	sts	Ch3_LFMFCompFactorH,Reg4
 	sts	Ch3_LFMFCompFactorL,Reg3
 
 	mov	Reg4,Reg6
 	mov	Reg3,Reg5
 
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	rcall	InterpolateLFMF		;  DAC already in Reg2:Reg1
 	sts	Ch3_MFHFCompFactorH,Reg4
 	sts	Ch3_MFHFCompFactorL,Reg3
 
@@ -9160,14 +9557,14 @@ End_Ch2_SetFreqFlags:
 	lpm	Reg3,z+
 	lpm	Reg5,z
 
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	rcall	InterpolateLFMF		;  DAC already in Reg2:Reg1
 	sts	Ch2_LFMFCompFactorH,Reg4
 	sts	Ch2_LFMFCompFactorL,Reg3
 
 	mov	Reg4,Reg6
 	mov	Reg3,Reg5
 
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	rcall	InterpolateLFMF		;  DAC already in Reg2:Reg1
 	sts	Ch2_MFHFCompFactorH,Reg4
 	sts	Ch2_MFHFCompFactorL,Reg3
 
@@ -9496,14 +9893,14 @@ End_Ch4_SetFreqFlags:
 	lpm	Reg3,z+
 	lpm	Reg5,z
 
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	rcall	InterpolateLFMF		;  DAC already in Reg2:Reg1
 	sts	Ch4_LFMFCompFactorH,Reg4
 	sts	Ch4_LFMFCompFactorL,Reg3
 
 	mov	Reg4,Reg6
 	mov	Reg3,Reg5
 
-	rcall	Interpolate			;  DAC already in Reg2:Reg1
+	rcall	InterpolateLFMF		;  DAC already in Reg2:Reg1
 	sts	Ch4_MFHFCompFactorH,Reg4
 	sts	Ch4_MFHFCompFactorL,Reg3
 
@@ -9781,14 +10178,14 @@ End_Ch4_CalculatePWM:
 	ret
 
 ;* ------------------------------------------------------------------------
-;*  Function  :Interpolate
+;*  Function  :InterpolateLFMF
 ;*  Purpose   :
 ;*  Arguments :Reg2:Reg1= DAC data 12bit LeftAligned, Reg4= Table Value, Reg3= Next Table Value
 ;*  Uses      :-
 ;*  Returns   :Reg4:Reg3= Compensation value
 ;* ------------------------------------------------------------------------
 
-Interpolate:
+InterpolateLFMF:
 	sub	Reg3,Reg4
 	brcc	LFMFOk
 	com	Reg3
@@ -11434,7 +11831,27 @@ SetModeM7:
 End_SetModeM7:
 
 ;* ------------------------------------------------------------------------
+;* Mode M8, Extended4:
+;* ------------------------------------------------------------------------
 
+SetModeM8:
+	cpi	Reg0,7
+	brne	End_SetModeM8
+
+	ldi	Reg0,1			; 1 Input Channel
+	sts	NrChannels,Reg0
+
+	ldi	Reg0,4			; 4 Output Channels
+	sts	NrOutputs,Reg0
+
+	sbr	F_TunableMode,(1<<TunableMode)	; Set Flag: TunableMode
+	rjmp	End_SetModes
+
+End_SetModeM8:
+
+;* ------------------------------------------------------------------------
+
+	sts	DeviceMode,Zero
 	rjmp	SetModeM1
 
 End_SetModes:
@@ -13630,23 +14047,15 @@ ADC_Ok:
 	cpi	Reg0,(ADC_Vin<<3)
 	brne	ADC_Next1
 
-	ldi	Reg0,ADCconstantVin		;
-	mul	R1,Reg0			;
+	lds	Reg2,ADC_VinH
+	lds	Reg1,ADC_VinL
+	lds	Reg0,ADC_Vin0
 
-	ldi	Reg0,2			; Compensate for Fuse and Diode
-	add	R0,Reg0			;
-	adc	R1,Zero			;
+	rcall	CalculateAvg16
 
-	lsr	R1			; Divide by 4
-	ror	R0			;
-	lsr	R1			;
-	ror	R0			;
-
-	lds	Reg0,M_Vin			; Calculate Average
-	lds	R0,VinL			;
-	rcall	CalculateAvg8		;
-	sts	M_Vin,Reg0			;
-	sts	VinL,R0			;
+	sts	ADC_VinH,Reg2
+	sts	ADC_VinL,Reg1
+	sts	ADC_Vin0,Reg0
 
 	ldi	Reg0,(ADC_LedNTC<<3)		; Set ADC Mux to LED NTC
 	sts	ADCA_CH0_MUXCTRL,Reg0		;
@@ -13710,6 +14119,9 @@ ADC_Next4:
 	cpi	Reg0,(ADC_Vch1<<3)
 	brne	ADC_Next5
 
+	sts	ADC_Vch1RawH,R1
+	sts	ADC_Vch1RawL,R0
+
 	lds	Reg2,ADC_Vch1H
 	lds	Reg1,ADC_Vch1L
 	lds	Reg0,ADC_Vch10
@@ -13727,6 +14139,9 @@ ADC_Next4:
 ADC_Next5:
 	cpi	Reg0,(ADC_Vch2<<3)
 	brne	ADC_Next6
+
+	sts	ADC_Vch2RawH,R1
+	sts	ADC_Vch2RawL,R0
 
 	lds	Reg2,ADC_Vch2H
 	lds	Reg1,ADC_Vch2L
@@ -13746,6 +14161,9 @@ ADC_Next6:
 	cpi	Reg0,(ADC_Vch3<<3)
 	brne	ADC_Next7
 
+	sts	ADC_Vch3RawH,R1
+	sts	ADC_Vch3RawL,R0
+
 	lds	Reg2,ADC_Vch3H
 	lds	Reg1,ADC_Vch3L
 	lds	Reg0,ADC_Vch30
@@ -13763,6 +14181,9 @@ ADC_Next6:
 ADC_Next7:
 	cpi	Reg0,(ADC_Vch4<<3)
 	brne	ADC_Next8
+
+	sts	ADC_Vch4RawH,R1
+	sts	ADC_Vch4RawL,R0
 
 	lds	Reg2,ADC_Vch4H
 	lds	Reg1,ADC_Vch4L
@@ -15104,6 +15525,25 @@ Random_Table:
 	.db	0xc1, 0xe1, 0x49, 0x00, 0x61, 0x77, 0xc5, 0x26, 0xe3, 0x37, 0xc6, 0x47, 0x58, 0xe5, 0xcb, 0x38 
 	.db	0xe9, 0xda, 0x28, 0xc4, 0x87, 0x24, 0x1c, 0x7c, 0x9e, 0x49, 0xc7, 0xf6, 0xd9, 0x88, 0xbe, 0x44 
 
+Efficiency_Table:																																		
+	.db	0,	2,	3,	5,	6,	7,	8,	9,	10,	11,	12,	13,	14,	15,	16,	17
+	.db	18,	19,	20,	21,	22,	23,	24,	25,	26,	27,	28,	29,	30,	31,	32,	33
+	.db	34,	35,	36,	37,	38,	39,	40,	41,	42,	43,	44,	45,	46,	47,	48,	49
+	.db	50,	51,	52,	53,	54,	55,	56,	57,	58,	59,	60,	61,	62,	63,	64,	65
+	.db	66,	67,	68,	69,	70,	71,	72,	73,	74,	75,	76,	77,	78,	79,	80,	81
+	.db	82,	83,	84,	85,	86,	87,	88,	89,	90,	91,	92,	93,	94,	95,	96,	97
+	.db	98,	99,	100,	101,	102,	103,	104,	105,	106,	107,	108,	109,	110,	111,	112,	113
+	.db	114,	115,	116,	117,	118,	119,	120,	121,	122,	123,	124,	125,	126,	127,	128,	129
+	.db	130,	131,	132,	133,	134,	135,	136,	137,	138,	139,	140,	141,	142,	143,	144,	145
+	.db	146,	147,	148,	149,	150,	151,	152,	153,	154,	155,	156,	157,	158,	159,	160,	161
+	.db	162,	163,	164,	165,	166,	167,	168,	169,	170,	171,	172,	173,	174,	175,	176,	177
+	.db	178,	179,	180,	181,	182,	183,	184,	185,	186,	187,	188,	189,	190,	191,	192,	193
+	.db	194,	195,	196,	197,	198,	199,	200,	201,	202,	203,	204,	205,	206,	207,	208,	209
+	.db	210,	211,	212,	213,	214,	215,	216,	217,	218,	219,	220,	221,	222,	223,	224,	225
+	.db	226,	227,	228,	229,	230,	231,	232,	233,	234,	235,	236,	237,	238,	239,	240,	241
+	.db	242,	243,	244,	245,	246,	247,	248,	249,	250,	251,	252,	253,	254,	255,	255,	255
+	.db	255
+
 ;* ------------------------------------------------------------------------
 
 #ifdef WRGBtable_V0_1_0		; World Forum Den Haag versie 25W
@@ -15299,6 +15739,103 @@ WhiteTable:
 	.db	193,	192,	192,	191,	190,	190,	189,	189,	188,	187,	187,	186,	186,	185,	184,	184
 	.db	183,	183,	182,	181,	181,	180,	180,	179,	179,	178,	177,	177,	176,	176,	175,	175
 	.db	174,	173,	173,	172,	172,	171,	171,	170,	170,	169,	169,	168,	168,	167,	167,	166
+#endif
+
+#ifdef WRGBtable_V27_1_1		; Versie 37W
+EmitterTable:
+	.db	MoodspotIII,1,1,high(789),low(789),78,37,255	; Type, EmitterRev, TableRev, MaxCurrentTW, MaxTemp, MaxPower, TWsensitivity
+	.db	184,255,102,255			; RGBW Sensitivity, Ch1,2,3,4
+	.db	53,47,60,71				; Risetime (ns) Ch1,2,3,4 @I= 50mA
+	.db	high(50),low(50),high(75),low(75)		; TestMode Level Ch1, Ch2
+	.db	high(1500),low(1500),high(125),low(125)	; TestMode Level Ch3, Ch4
+	.db	14,11,11,31				; Typical Minimum Forward Voltage Ch1, Ch2, Ch3, Ch4 @100mA
+	.db	17,12,12,38				; Typical Maximum Forward Voltage Ch1, Ch2, Ch3, Ch4 @Imax (590mA)
+	.db	122,170				; 3000K Point, 4000K Point
+
+	.db	146,198				; Ch1/Red Temp. Corr. = Vf*RTjc*2^4, ((White@120C/Red@120C)-1)/Trisemax*2^14
+	.db	0,36				; Ch2/Green Temp. Corr. = Vf*RTjc*2^4, ((White@120C/Green@120C)-1)/Trisemax*2^14
+	.db	0,27				; Ch3/Blue Temp. Corr. = Vf*RTjc*2^4, -((White@120C/Blue@120C)-1)/Trisemax*2^14 (bit0= negative)
+
+	.db	high(789),low(789)			; MaxCurrentRGBW
+
+	.db	high(1400),low(1400)			; Color Table start (K)
+	.db	high(6500),low(6500)			; Color Table end (K)
+
+	.db	0,0,0,0,0,0,0,0			; 18 of total 64 Bytes Reserved
+	.db	0,0,0,0,0,0,0,0			;
+	.db	0,0				;
+
+RedTable:																	
+	.db	180,	180,	180,	180,	180,	180,	180,	180,	180,	180,	180,	180,	180,	180,	180,	180
+	.db	180,	180,	180,	180,	180,	180,	180,	180,	180,	180,	180,	180,	180,	180,	180,	180
+	.db	180,	178,	176,	174,	171,	169,	167,	165,	162,	160,	158,	156,	153,	151,	149,	147
+	.db	144,	140,	135,	130,	125,	120,	115,	111,	106,	101,	96,	91,	87,	82,	77,	72
+	.db	67,	66,	64,	62,	60,	59,	57,	55,	53,	52,	50,	48,	46,	45,	43,	41
+	.db	39,	38,	36,	35,	33,	32,	30,	29,	28,	26,	25,	23,	22,	20,	19,	17
+	.db	16,	15,	14,	13,	12,	11,	10,	9,	8,	7,	6,	5,	4,	3,	2,	1
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+																	
+GreenTable:																	
+	.db	56,	57,	57,	57,	57,	58,	58,	58,	59,	59,	59,	59,	60,	60,	60,	60
+	.db	61,	61,	61,	61,	61,	61,	61,	61,	61,	61,	61,	61,	61,	61,	61,	61
+	.db	61,	60,	59,	58,	58,	57,	56,	55,	55,	54,	53,	52,	52,	51,	50,	49
+	.db	49,	47,	45,	43,	41,	39,	37,	36,	34,	32,	30,	28,	26,	25,	23,	21
+	.db	19,	19,	20,	20,	20,	21,	21,	21,	21,	22,	22,	22,	23,	23,	23,	24
+	.db	24,	24,	25,	26,	26,	27,	27,	28,	29,	29,	30,	30,	31,	32,	32,	33
+	.db	33,	35,	36,	37,	38,	39,	41,	42,	43,	44,	45,	46,	48,	49,	50,	51
+	.db	52,	54,	56,	58,	60,	62,	64,	66,	68,	70,	72,	74,	76,	78,	80,	82
+	.db	84,	86,	88,	90,	92,	94,	96,	98,	100,	102,	103,	105,	107,	109,	111,	113
+	.db	115,	117,	119,	121,	123,	125,	127,	129,	131,	132,	134,	136,	138,	140,	142,	144
+	.db	146,	147,	149,	150,	152,	153,	155,	156,	158,	159,	161,	162,	164,	165,	167,	168
+	.db	170,	171,	172,	173,	175,	176,	177,	178,	179,	181,	182,	183,	184,	185,	187,	188
+	.db	189,	190,	191,	192,	194,	195,	196,	197,	198,	199,	201,	202,	203,	204,	205,	206
+	.db	207,	208,	209,	211,	212,	213,	214,	215,	216,	217,	218,	219,	220,	221,	222,	223
+	.db	224,	225,	226,	227,	227,	228,	229,	230,	231,	232,	233,	234,	235,	236,	237,	238
+	.db	239,	240,	241,	242,	243,	244,	245,	246,	247,	248,	249,	250,	251,	252,	253,	254
+																	
+BlueTable:																	
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+	.db	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0,	0
+	.db	0,	0,	0,	0,	1,	1,	1,	1,	1,	1,	1,	2,	2,	2,	2,	2
+	.db	2,	3,	3,	4,	4,	4,	5,	5,	6,	6,	6,	7,	7,	8,	8,	8
+	.db	9,	9,	10,	10,	11,	12,	12,	13,	13,	14,	14,	15,	15,	16,	16,	17
+	.db	17,	18,	19,	20,	21,	22,	23,	23,	24,	25,	26,	27,	28,	28,	29,	30
+	.db	31,	32,	33,	34,	35,	36,	37,	38,	40,	41,	42,	43,	44,	45,	46,	47
+	.db	48,	49,	50,	51,	52,	52,	53,	54,	55,	56,	57,	58,	59,	60,	60,	61
+	.db	62,	63,	64,	65,	67,	68,	69,	70,	71,	72,	73,	74,	75,	76,	77,	78
+	.db	79,	81,	82,	83,	84,	86,	87,	88,	89,	91,	92,	93,	94,	96,	97,	98
+	.db	99,	100,	101,	102,	103,	104,	105,	106,	107,	108,	109,	110,	110,	111,	112,	113
+	.db	114,	115,	116,	117,	119,	120,	121,	122,	123,	124,	125,	126,	127,	128,	129,	130
+	.db	132,	133,	134,	135,	136,	137,	138,	139,	140,	141,	142,	143,	144,	145,	146,	147
+	.db	148,	149,	151,	152,	153,	154,	156,	157,	158,	159,	161,	162,	163,	164,	166,	167
+																	
+WhiteTable:																	
+	.db	0,	1,	2,	3,	4,	4,	5,	6,	7,	8,	9,	10,	11,	11,	12,	13
+	.db	14,	16,	18,	20,	22,	24,	26,	28,	30,	32,	34,	36,	38,	40,	42,	45
+	.db	47,	49,	52,	55,	58,	61,	64,	67,	70,	72,	75,	78,	81,	84,	87,	90
+	.db	92,	97,	101,	106,	110,	115,	119,	123,	128,	132,	137,	141,	146,	150,	154,	159
+	.db	163,	165,	167,	169,	171,	174,	176,	178,	180,	182,	184,	186,	188,	190,	192,	194
+	.db	196,	198,	200,	202,	203,	205,	207,	209,	210,	212,	214,	216,	217,	219,	221,	223
+	.db	224,	226,	227,	229,	230,	232,	233,	234,	236,	237,	239,	240,	242,	243,	244,	246
+	.db	247,	248,	248,	249,	249,	250,	250,	251,	251,	252,	252,	253,	253,	254,	254,	255
+	.db	255,	255,	255,	255,	255,	255,	255,	255,	255,	255,	255,	255,	255,	255,	255,	255
+	.db	255,	255,	254,	254,	253,	253,	253,	252,	252,	251,	251,	250,	250,	249,	249,	249
+	.db	248,	247,	246,	245,	244,	243,	242,	241,	240,	240,	239,	238,	237,	236,	235,	234
+	.db	233,	232,	231,	230,	230,	229,	228,	227,	226,	226,	225,	224,	223,	222,	222,	221
+	.db	220,	219,	218,	218,	217,	216,	215,	215,	214,	213,	212,	211,	211,	210,	209,	208
+	.db	207,	207,	206,	205,	205,	204,	203,	203,	202,	201,	201,	200,	199,	199,	198,	197
+	.db	196,	196,	195,	195,	194,	193,	193,	192,	191,	191,	190,	190,	189,	188,	188,	187
+	.db	186,	186,	185,	185,	184,	183,	183,	182,	181,	181,	180,	179,	179,	178,	177,	177
 #endif
 
 #ifndef TableFromFlash
