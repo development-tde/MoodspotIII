@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.10 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.10_V4.2.asm
+;*  Version   :	Application V3.11 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.11_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=10
+.equ	FW_Minor=11
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -23,7 +23,7 @@
 #define Application
 #define Bootloader
 
-;#define CRC_Off
+#define CRC_Off
 ;#define TESTING
 ;#define NoLEDRed
 ;#define NoLEDGreen
@@ -107,6 +107,7 @@
 ;* V3.10	Random amount depends on DAC value
 ;*	DataFail bug solved
 ;*	Default Mode= M6
+;* V3.11	Only fade to DataFail, not back to normal DMX
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -4000,6 +4001,221 @@ Sync2_Ok:
 End_TimerSynchronisation:
 
 ;* ------------------------------------------------------------------------
+;*  Brownout/OverVoltage handler:
+;* ------------------------------------------------------------------------
+
+	sbrs	F_ADCok,ADCok
+	rjmp	End_BrownOut
+
+	lds	Reg0,M_Vin
+
+	ldi	Reg1,VBrownOut
+	sbrc	F_BrownOut,BrownOut
+	subi	Reg1,(256-VBrownOutHyst)
+
+	cp	Reg0,Reg1
+	in	Reg1,CPU_SREG		;
+	bst	Reg1,CPU_C_bp		;
+	bld	F_BrownOut,BrownOut		;
+
+	ldi	Reg1,VOverVoltage-1
+	sbrc	F_OverVoltage,OverVoltage
+	subi	Reg1,VOverVoltageHyst
+
+	cp	Reg1,Reg0
+	in	Reg1,CPU_SREG		;
+	bst	Reg1,CPU_C_bp		;
+	bld	F_OverVoltage,OverVoltage	;
+End_BrownOut:
+
+;* ------------------------------------------------------------------------
+;*  Output Voltage Predictor:
+;* ------------------------------------------------------------------------
+
+#ifdef khkhk
+	lds	Reg3,VfMaxCh1		; Calculate LED Forward Voltage
+	lds	Reg4,VfMinCh1		; VF= ((VFm/VFl)*PWM)/256+VFl
+	sub	Reg3,Reg4			;
+	lds	Reg5,DIM_Ch1_Filt_H		; Assume Iled is lineair with PWM
+	mul	Reg3,Reg5			;
+	add	R1,Reg4			; R1= VF*4
+
+	mul	R1,Reg5			; Multiply Vf*PWM
+	mov	Reg0,R0			; And add to Result
+	mov	Reg1,R1			;
+	clr	Reg2			;
+
+	lds	Reg3,VfMaxCh2
+	lds	Reg4,VfMinCh2
+	sub	Reg3,Reg4
+	lds	Reg5,DIM_Ch2_Filt_H
+	mul	Reg3,Reg5
+	add	R1,Reg4
+
+	mul	R1,Reg5
+	add	Reg0,R0
+	adc	Reg1,R1
+	adc	Reg2,Zero
+
+	lds	Reg3,VfMaxCh3
+	lds	Reg4,VfMinCh3
+	sub	Reg3,Reg4
+	lds	Reg5,DIM_Ch3_Filt_H
+	mul	Reg3,Reg5
+	add	R1,Reg4
+
+	mul	R1,Reg5
+	add	Reg0,R0
+	adc	Reg1,R1
+	adc	Reg2,Zero
+
+	lds	Reg3,VfMaxCh4
+	lds	Reg4,VfMinCh4
+	sub	Reg3,Reg4
+	lds	Reg5,DIM_Ch4_Filt_H
+	mul	Reg3,Reg5
+	add	R1,Reg4
+
+	mul	R1,Reg5
+	add	Reg0,R0
+	adc	Reg1,R1
+	adc	Reg2,Zero
+
+	cpse	Reg2,Zero
+	ser	Reg1
+	cpse	Reg2,Zero
+	ser	Reg0
+
+	sts	Vch1CalcH,Reg1
+	sts	Vch1CalcL,Reg0
+#endif
+
+;* ------------------------------------------------------------------------
+;*  Set Output Error Flags:
+;* ------------------------------------------------------------------------
+
+#ifdef dfgsf
+	ldi	Reg0,high(10*50)		; Conclusions after 10sec
+	mov	Reg5,Reg0			;
+	ldi	Reg0,low(10*50)		;
+	mov	Reg4,Reg0			;
+	lds	Reg1,SetOutputOpenCount1
+	lds	Reg0,SetOutputOpenCount0
+
+	lds	Reg3,Vch1CalcH		; Get calculated Vsd
+	lds	Reg2,Vch1H			; Get measured Vsd
+
+	sub	Reg2,Reg3			;
+	brcs	NoOutputOpen		;
+	cpi	Reg2,(3*4)			; Fault if >=3V Difference
+	brcs	NoOutputOpen		;
+
+	adiw	Reg1:Reg0,1
+	cp	Reg0,Reg4
+	cpc	Reg1,Reg5
+	brcs	End_SetOutputOpen
+
+	mov	Reg0,Reg4
+	mov	Reg1,Reg5
+	sbr	F_OutputOpen,(1<<OutputOpen)	; Set Flag OutputOpen if MeasuredVsd >= 3V + CalculatedVsd
+	rjmp	End_SetOutputOpen
+NoOutputOpen:
+	clr	Reg1
+	clr	Reg0
+End_SetOutputOpen:
+	sts	SetOutputOpenCount1,Reg1
+	sts	SetOutputOpenCount0,Reg0
+
+	push	Reg2
+	mov	Reg2,Reg3
+	pop	Reg3
+
+	lds	Reg1,ClearOutputOpenCount1
+	lds	Reg0,ClearOutputOpenCount0
+
+	lds	Reg3,Vch1H			; Get measured Vsd
+	tst	Reg2
+	breq	OutputOff1
+
+	subi	Reg2,(256-(2*4))		; Add 2V to calculated Vsd
+	sub	Reg2,Reg5
+	brcs	OutputHigh
+
+	adiw	Reg1:Reg0,1
+	cp	Reg0,Reg4
+	cpc	Reg1,Reg5
+	brcs	End_ClearOutputOpen
+
+	mov	Reg0,Reg4
+	mov	Reg1,Reg5
+	cbr	F_OutputOpen,(1<<OutputOpen)
+	rjmp	End_ClearOutputOpen
+OutputHigh:
+OutputOff1:
+	clr	Reg1
+	clr	Reg0
+End_ClearOutputOpen:
+	sts	ClearOutputOpenCount1,Reg1
+	sts	ClearOutputOpenCount0,Reg0
+
+
+	lds	Reg3,Vch1H			; Get measured Vsd
+	lds	Reg2,Vch1CalcH		; Get calculated Vsd
+	lds	Reg1,SetOutputShortCount1
+	lds	Reg0,SetOutputShortCount0
+
+	tst	Reg2
+	breq	NoOutputShort
+
+	sub	Reg2,Reg3			;
+	brcs	NoOutputShort		;
+	cpi	Reg2,(3*4)			; Fault if >=3V Difference
+	brcs	NoOutputShort		;
+
+	adiw	Reg1:Reg0,1
+	cp	Reg0,Reg4
+	cpc	Reg1,Reg5
+	brcs	End_SetOutputShort
+
+	mov	Reg0,Reg4
+	mov	Reg1,Reg5
+	sbr	F_OutputShort,(1<<OutputShort)	; Set Flag OutputShort if MeasuredVsd >= 3V + CalculatedVsd
+	rjmp	End_SetOutputShort
+NoOutputShort:
+	clr	Reg1
+	clr	Reg0
+End_SetOutputShort:
+	sts	SetOutputShortCount1,Reg1
+	sts	SetOutputShortCount0,Reg0
+
+	ldi	Reg0,(2*4)			; Add 2V to measured Vsd
+	add	Reg3,Reg0			;	
+
+	lds	Reg2,Vch1CalcH		; Get calculated Vsd
+	lds	Reg1,ClearOutputShortCount1
+	lds	Reg0,ClearOutputShortCount0
+
+	cp	Reg3,Reg2
+	brcs	OutputOff2
+	
+	adiw	Reg1:Reg0,1
+	cp	Reg0,Reg4
+	cpc	Reg1,Reg5
+	brcs	End_ClearOutputShort
+
+	mov	Reg0,Reg4
+	mov	Reg1,Reg5
+	cbr	F_OutputShort,(1<<OutputShort)	; Clear Flag OutputShort
+	rjmp	End_ClearOutputShort
+OutputOff2:
+	clr	Reg1
+	clr	Reg0
+End_ClearOutputShort:
+	sts	ClearOutputShortCount1,Reg1
+	sts	ClearOutputShortCount0,Reg0
+#endif
+
+;* ------------------------------------------------------------------------
 ;*  PC Control Timeout:
 ;* ------------------------------------------------------------------------
 
@@ -4369,221 +4585,6 @@ GetLowest4:
 End_OverTemp:
 
 ;* ------------------------------------------------------------------------
-;*  Brownout/OverVoltage handler:
-;* ------------------------------------------------------------------------
-
-	sbrs	F_ADCok,ADCok
-	rjmp	End_BrownOut
-
-	lds	Reg0,M_Vin
-
-	ldi	Reg1,VBrownOut
-	sbrc	F_BrownOut,BrownOut
-	subi	Reg1,(256-VBrownOutHyst)
-
-	cp	Reg0,Reg1
-	in	Reg1,CPU_SREG		;
-	bst	Reg1,CPU_C_bp		;
-	bld	F_BrownOut,BrownOut		;
-
-	ldi	Reg1,VOverVoltage-1
-	sbrc	F_OverVoltage,OverVoltage
-	subi	Reg1,VOverVoltageHyst
-
-	cp	Reg1,Reg0
-	in	Reg1,CPU_SREG		;
-	bst	Reg1,CPU_C_bp		;
-	bld	F_OverVoltage,OverVoltage	;
-End_BrownOut:
-
-;* ------------------------------------------------------------------------
-;*  Output Voltage Predictor:
-;* ------------------------------------------------------------------------
-
-#ifdef khkhk
-	lds	Reg3,VfMaxCh1		; Calculate LED Forward Voltage
-	lds	Reg4,VfMinCh1		; VF= ((VFm/VFl)*PWM)/256+VFl
-	sub	Reg3,Reg4			;
-	lds	Reg5,DIM_Ch1_Filt_H		; Assume Iled is lineair with PWM
-	mul	Reg3,Reg5			;
-	add	R1,Reg4			; R1= VF*4
-
-	mul	R1,Reg5			; Multiply Vf*PWM
-	mov	Reg0,R0			; And add to Result
-	mov	Reg1,R1			;
-	clr	Reg2			;
-
-	lds	Reg3,VfMaxCh2
-	lds	Reg4,VfMinCh2
-	sub	Reg3,Reg4
-	lds	Reg5,DIM_Ch2_Filt_H
-	mul	Reg3,Reg5
-	add	R1,Reg4
-
-	mul	R1,Reg5
-	add	Reg0,R0
-	adc	Reg1,R1
-	adc	Reg2,Zero
-
-	lds	Reg3,VfMaxCh3
-	lds	Reg4,VfMinCh3
-	sub	Reg3,Reg4
-	lds	Reg5,DIM_Ch3_Filt_H
-	mul	Reg3,Reg5
-	add	R1,Reg4
-
-	mul	R1,Reg5
-	add	Reg0,R0
-	adc	Reg1,R1
-	adc	Reg2,Zero
-
-	lds	Reg3,VfMaxCh4
-	lds	Reg4,VfMinCh4
-	sub	Reg3,Reg4
-	lds	Reg5,DIM_Ch4_Filt_H
-	mul	Reg3,Reg5
-	add	R1,Reg4
-
-	mul	R1,Reg5
-	add	Reg0,R0
-	adc	Reg1,R1
-	adc	Reg2,Zero
-
-	cpse	Reg2,Zero
-	ser	Reg1
-	cpse	Reg2,Zero
-	ser	Reg0
-
-	sts	Vch1CalcH,Reg1
-	sts	Vch1CalcL,Reg0
-#endif
-
-;* ------------------------------------------------------------------------
-;*  Set Output Error Flags:
-;* ------------------------------------------------------------------------
-
-#ifdef dfgsf
-	ldi	Reg0,high(10*50)		; Conclusions after 10sec
-	mov	Reg5,Reg0			;
-	ldi	Reg0,low(10*50)		;
-	mov	Reg4,Reg0			;
-	lds	Reg1,SetOutputOpenCount1
-	lds	Reg0,SetOutputOpenCount0
-
-	lds	Reg3,Vch1CalcH		; Get calculated Vsd
-	lds	Reg2,Vch1H			; Get measured Vsd
-
-	sub	Reg2,Reg3			;
-	brcs	NoOutputOpen		;
-	cpi	Reg2,(3*4)			; Fault if >=3V Difference
-	brcs	NoOutputOpen		;
-
-	adiw	Reg1:Reg0,1
-	cp	Reg0,Reg4
-	cpc	Reg1,Reg5
-	brcs	End_SetOutputOpen
-
-	mov	Reg0,Reg4
-	mov	Reg1,Reg5
-	sbr	F_OutputOpen,(1<<OutputOpen)	; Set Flag OutputOpen if MeasuredVsd >= 3V + CalculatedVsd
-	rjmp	End_SetOutputOpen
-NoOutputOpen:
-	clr	Reg1
-	clr	Reg0
-End_SetOutputOpen:
-	sts	SetOutputOpenCount1,Reg1
-	sts	SetOutputOpenCount0,Reg0
-
-	push	Reg2
-	mov	Reg2,Reg3
-	pop	Reg3
-
-	lds	Reg1,ClearOutputOpenCount1
-	lds	Reg0,ClearOutputOpenCount0
-
-	lds	Reg3,Vch1H			; Get measured Vsd
-	tst	Reg2
-	breq	OutputOff1
-
-	subi	Reg2,(256-(2*4))		; Add 2V to calculated Vsd
-	sub	Reg2,Reg5
-	brcs	OutputHigh
-
-	adiw	Reg1:Reg0,1
-	cp	Reg0,Reg4
-	cpc	Reg1,Reg5
-	brcs	End_ClearOutputOpen
-
-	mov	Reg0,Reg4
-	mov	Reg1,Reg5
-	cbr	F_OutputOpen,(1<<OutputOpen)
-	rjmp	End_ClearOutputOpen
-OutputHigh:
-OutputOff1:
-	clr	Reg1
-	clr	Reg0
-End_ClearOutputOpen:
-	sts	ClearOutputOpenCount1,Reg1
-	sts	ClearOutputOpenCount0,Reg0
-
-
-	lds	Reg3,Vch1H			; Get measured Vsd
-	lds	Reg2,Vch1CalcH		; Get calculated Vsd
-	lds	Reg1,SetOutputShortCount1
-	lds	Reg0,SetOutputShortCount0
-
-	tst	Reg2
-	breq	NoOutputShort
-
-	sub	Reg2,Reg3			;
-	brcs	NoOutputShort		;
-	cpi	Reg2,(3*4)			; Fault if >=3V Difference
-	brcs	NoOutputShort		;
-
-	adiw	Reg1:Reg0,1
-	cp	Reg0,Reg4
-	cpc	Reg1,Reg5
-	brcs	End_SetOutputShort
-
-	mov	Reg0,Reg4
-	mov	Reg1,Reg5
-	sbr	F_OutputShort,(1<<OutputShort)	; Set Flag OutputShort if MeasuredVsd >= 3V + CalculatedVsd
-	rjmp	End_SetOutputShort
-NoOutputShort:
-	clr	Reg1
-	clr	Reg0
-End_SetOutputShort:
-	sts	SetOutputShortCount1,Reg1
-	sts	SetOutputShortCount0,Reg0
-
-	ldi	Reg0,(2*4)			; Add 2V to measured Vsd
-	add	Reg3,Reg0			;	
-
-	lds	Reg2,Vch1CalcH		; Get calculated Vsd
-	lds	Reg1,ClearOutputShortCount1
-	lds	Reg0,ClearOutputShortCount0
-
-	cp	Reg3,Reg2
-	brcs	OutputOff2
-	
-	adiw	Reg1:Reg0,1
-	cp	Reg0,Reg4
-	cpc	Reg1,Reg5
-	brcs	End_ClearOutputShort
-
-	mov	Reg0,Reg4
-	mov	Reg1,Reg5
-	cbr	F_OutputShort,(1<<OutputShort)	; Clear Flag OutputShort
-	rjmp	End_ClearOutputShort
-OutputOff2:
-	clr	Reg1
-	clr	Reg0
-End_ClearOutputShort:
-	sts	ClearOutputShortCount1,Reg1
-	sts	ClearOutputShortCount0,Reg0
-#endif
-
-;* ------------------------------------------------------------------------
 ;*  LED Data Timeout:
 ;* ------------------------------------------------------------------------
 	
@@ -4822,15 +4823,8 @@ SetFailLimits:
 	rjmp	End_FailLimits
 
 ReleaseFailLimits:
-	lds	Reg0,DataFailMin
-	cpse	Reg0,Zero
-	dec	Reg0
-	sts	DataFailMin,Reg0
-
-	lds	Reg0,DataFailMax
-	cpse	Reg0,FF
-	inc	Reg0
-	sts	DataFailMax,Reg0
+	sts	DataFailMin,Zero
+	sts	DataFailMax,FF
 End_FailLimits:
 
 ;* ------------------------------------------------------------------------
