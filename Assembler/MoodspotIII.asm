@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.12 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.12_V4.2.asm
+;*  Version   :	Application V3.13 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.13_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=12
+.equ	FW_Minor=13
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -21,9 +21,9 @@
 ;* ------------------------------------------------------------------------
 
 #define Application
-;#define Bootloader
+#define Bootloader
 
-;#define CRC_Off
+#define CRC_Off
 ;#define TESTING
 ;#define NoLEDRed
 ;#define NoLEDGreen
@@ -114,6 +114,9 @@
 ;*	Power Limiter improved
 ;*	MaxPower 35W -> 37W
 ;*	Mode M8 added
+;* V3.13	Mode M8 removed
+;*	TWD CCT Config added
+;*	ParallelMode BUG
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -131,7 +134,7 @@
 ;* ------------------------------------------------------------------------
 ;* Device Modes MoodspotIII WRGB:
 ;*
-.equ	MaxModes=8		; Max DeviceMode= M8
+.equ	MaxModes=7		; Max DeviceMode= M7
 ;*
 ;* Mode M1: Master RGBW Mode
 ;* Mode M2: RGBW Mode
@@ -1340,6 +1343,12 @@ TTWCCTColorRange:.BYTE 1		; RefID 32
 Contact1Mapping:.BYTE 1			; RefID 33
 FilterMode:	.BYTE 1			; RefID 34
 C_DimCurve:	.BYTE 1			; RefID 35
+Contact2Mapping:.BYTE 1			; RefID 36
+Contact3Mapping:.BYTE 1			; RefID 37
+Contact4Mapping:.BYTE 1			; RefID 38
+Encoder1Mapping:.BYTE 1			; RefID 39
+CurrentSet_:.BYTE 1			; RefID 40
+TWDCCTColorRange:.BYTE 1		; RefID 41
 
 RandomTable:.BYTE 48*2
 
@@ -1356,6 +1365,10 @@ Ch3_yh:	.BYTE 1
 Ch3_yl:	.BYTE 1
 Ch4_yh:	.BYTE 1
 Ch4_yl:	.BYTE 1
+
+CCTmode:	.BYTE 1
+; bit0 = TTW CCT 0=1400-4000 1=1400-6500
+; bit1 = TWD CCT 0=1400-3000 1=1800-3000
 
 ;* ------------------------------------------------------------------------
 
@@ -3063,8 +3076,26 @@ Cmd0B_Old:
 	lds	Reg2,CMDBuffer+16		; Get Max Output
 	sts	MaximumOutput,Reg2		;
 
-	lds	Reg2,CMDBuffer+17		; Get CCT Range
+	clr	Reg0
+
+	lds	Reg2,CMDBuffer+17		; Get TTW CCT Range
 	sts	TTWCCTColorRange,Reg2		;
+
+	bst	Reg2,0
+	bld	Reg0,0
+
+	lds	Reg1,CMDBuffer+7		; Get Nr. Aruments
+	cpi	Reg1,11
+	brcs	Cmd0B_SetCCT
+
+	lds	Reg2,CMDBuffer+18		; Get TWD CCT Range
+	sts	TWDCCTColorRange,Reg2
+
+	bst	Reg2,0
+	bld	Reg0,1
+
+Cmd0B_SetCCT:
+	sts	CCTmode,Reg0
 
 Cmd0B_Reply:
 	rcall	SendIZIReplyAndWait		; Send and wait for IZI-Reply to be transmitted
@@ -3255,8 +3286,10 @@ Cmd0CEnd:
 ;* ------------------------------------------------------------------------
 Cmd0F:
 	cpi	Reg1,Command_RequestAddressMode	; Address & Mode Request
-	brne	Cmd0FEnd
+	breq	Cmd0F_
+	rjmp	Cmd0FEnd
 
+Cmd0F_:
 	push	yh			; Set Argument bytes later
 	push	yl			;
 	adiw	yh:yl,1			;
@@ -3318,13 +3351,19 @@ Cmd0F_Old:
 	lds	Reg0,MaximumOutput
 	st	y+,Reg0
 
-	lds	Reg0,TTWCCTColorRange
+	lds	Reg0,CCTmode
+	andi	Reg0,0x01
+	st	y+,Reg0
+
+	lds	Reg0,CCTmode
+	lsr	Reg0
+	andi	Reg0,0x01
 	st	y+,Reg0
 
 	pop	yl
 	pop	yh
 
-	ldi	Reg0,10			; 10 Argument bytes
+	ldi	Reg0,11			; 10 Argument bytes
 	st	y,Reg0			;
 
 	rjmp	ReplyCommandFinished
@@ -5842,7 +5881,7 @@ SpotOnTunable:
 	sts	Ch1_DmxL,Reg0
 
 	ser	Reg1
-	lds	Reg0,TTWCCTColorRange
+	lds	Reg0,CCTmode
 	sbrs	Reg0,0
 	lds	Reg1,EmitterCCT3000
 	
@@ -6273,7 +6312,7 @@ Mode_M3_:
 	mov	R1,Reg5
 	mov	R0,Reg5
 	lds	Reg0,EmitterCCT4000
-	lds	Reg1,TTWCCTColorRange
+	lds	Reg1,CCTmode
 	sbrs	Reg1,0
 	mul	R1,Reg0
 	sts	Ch2_DmxH,R1
@@ -6286,7 +6325,7 @@ Mode_M3_Identify:
 	sts	Ch1_DmxL,Reg1
 
 	ser	Reg0
-	lds	Reg1,TTWCCTColorRange
+	lds	Reg1,CCTmode
 	sbrs	Reg1,0
 	lds	Reg0,EmitterCCT4000
 	sts	Ch2_DmxH,Reg0
@@ -6345,8 +6384,14 @@ Mode_M4_:
 	sts	Ch1_DmxH,Reg4
 	sts	Ch1_DmxL,Reg4
 
+	lds	Reg1,CCTmode
 	lds	Reg0,EmitterCCT3000
+	sbrc	Reg1,1
+	subi	Reg0,40
 	mul	Reg0,Reg4
+	ldi	Reg0,40
+	sbrc	Reg1,1
+	add	R1,Reg0
 	sts	Ch2_DmxH,R1
 	sts	Ch2_DmxL,R0
 		
@@ -6462,7 +6507,7 @@ Mode_M5_TrueTW__:
 	mov	R1,Reg5
 	mov	R0,Reg5
 	lds	Reg0,EmitterCCT4000
-	lds	Reg1,TTWCCTColorRange
+	lds	Reg1,CCTmode
 	sbrs	Reg1,0
 	mul	R1,Reg0
 	sts	Ch2_DmxH,R1
@@ -6475,7 +6520,7 @@ Mode_M5_TrueTW_Identify:
 	sts	Ch1_DmxL,Reg1
 
 	ser	Reg0
-	lds	Reg1,TTWCCTColorRange
+	lds	Reg1,CCTmode
 	sbrs	Reg1,0
 	lds	Reg0,EmitterCCT4000
 	sts	Ch2_DmxH,Reg0
@@ -6666,8 +6711,10 @@ Mode_M6_TrueWD:
 Mode_M6_TrueWD____:
 	lds	Reg0,ControlMode
 	cp	Reg0,FF
-	breq	End_Mode_M6_TrueWD
+	brne	Mode_M6_TrueWD_____
+	rjmp	End_Mode_M6_TrueWD
 
+Mode_M6_TrueWD_____:
 	tst	Reg0
 	breq	Mode_M6_TrueWD_
 
@@ -6726,8 +6773,14 @@ Mode_M6_TrueWD__:
 	sts	Ch1_DmxH,Reg4
 	sts	Ch1_DmxL,Reg4
 
+	lds	Reg1,CCTmode
 	lds	Reg0,EmitterCCT3000
+	sbrc	Reg1,1
+	subi	Reg0,40
 	mul	Reg0,Reg4
+	ldi	Reg0,40
+	sbrc	Reg1,1
+	add	R1,Reg0
 	sts	Ch2_DmxH,R1
 	sts	Ch2_DmxL,R0
 
@@ -6829,7 +6882,7 @@ Mode_M6_TrueTW__:
 	mov	R1,Reg8
 	mov	R0,Reg8
 	lds	Reg0,EmitterCCT4000
-	lds	Reg1,TTWCCTColorRange
+	lds	Reg1,CCTmode
 	sbrs	Reg1,0
 	mul	R1,Reg0
 	sts	Ch2_DmxH,R1
@@ -6842,7 +6895,7 @@ Mode_M6_TrueTW_Identify:
 	sts	Ch1_DmxL,Reg1
 
 	ser	Reg0
-	lds	Reg1,TTWCCTColorRange
+	lds	Reg1,CCTmode
 	sbrs	Reg1,0
 	lds	Reg0,EmitterCCT4000
 	sts	Ch2_DmxH,Reg0
@@ -7062,8 +7115,10 @@ Mode_M7_TrueWD:
 Mode_M7_TrueWD___:
 	lds	Reg0,ControlMode
 	cp	Reg0,FF
-	breq	End_Mode_M7_TrueWD
+	brne	Mode_M7_TrueWD____
+	rjmp	End_Mode_M7_TrueWD
 
+Mode_M7_TrueWD____:
 	tst	Reg0
 	breq	Mode_M7_TrueWD_
 
@@ -7124,8 +7179,14 @@ Mode_M7_TrueWD__:
 	sts	Ch1_DmxH,Reg4
 	sts	Ch1_DmxL,Reg4
 
+	lds	Reg1,CCTmode
 	lds	Reg0,EmitterCCT3000
+	sbrc	Reg1,1
+	subi	Reg0,40
 	mul	Reg0,Reg4
+	ldi	Reg0,40
+	sbrc	Reg1,1
+	add	R1,Reg0
 	sts	Ch2_DmxH,R1
 	sts	Ch2_DmxL,R0
 	
@@ -7227,7 +7288,7 @@ Mode_M7_TrueTW__:
 	mov	R1,Reg5
 	mov	R0,Reg5
 	lds	Reg0,EmitterCCT4000
-	lds	Reg1,TTWCCTColorRange
+	lds	Reg1,CCTmode
 	sbrs	Reg1,0
 	mul	R1,Reg0
 	sts	Ch2_DmxH,R1
@@ -7378,77 +7439,6 @@ End_Mode_M7_MRGBW:
 	ret
 
 No_Mode_M7:
-
-;* ------------------------------------------------------------------------
-;*  Mode M8: TrueWD 1800-3000K Mode:
-;*   DMX1= Level
-;*   Ch1= Red
-;*   Ch2= Green
-;*   Ch3= Blue
-;*   Ch4= White
-;* ------------------------------------------------------------------------
-
-Mode_M8:
-	cpi	Reg0,7
-	brne	No_Mode_M8
-
-	sbrc	F_IdentifyActive,IdentifyActive
-	rjmp	Mode_M8_Identify
-
-	cp	Reg2,Zero
-	cpc	Reg3,FF
-	breq	Mode_M8_
-
-Mode_M8_Fail:
-	lds	Reg0,DataFailMode
-	sbrs	F_StartUp,StartUp		; Operation failmode in high nibble
-	swap	Reg0			;
-	andi	Reg0,0x0F			; Mask high nibble
-	breq	Mode_M8_FailOff
-
-Mode_M8_FailMax:
-	cp	Reg4,Reg2			; DMX1 to max
-	brcc	Mode_M8_Ok1			;
-	mov	Reg4,Reg2			;
-Mode_M8_Ok1:				;
-
-	cp	Reg5,Reg2			; DMX2 to max
-	brcc	Mode_M8_Ok2			;
-	mov	Reg5,Reg2			;
-Mode_M8_Ok2:				;
-
-	rjmp	Mode_M8_
-
-Mode_M8_FailOff:
-	cp	Reg3,Reg4			; DMX1 to min
-	brcc	Mode_M8_Ok3			;
-	mov	Reg4,Reg3			;
-Mode_M8_Ok3:				;
-
-Mode_M8_:
-	sts	Ch1_DmxH,Reg4
-	sts	Ch1_DmxL,Reg4
-
-	lds	Reg0,EmitterCCT3000
-	subi	Reg0,40
-	mul	Reg0,Reg4
-	ldi	Reg0,40
-	add	R1,Reg0
-	sts	Ch2_DmxH,R1
-	sts	Ch2_DmxL,R0
-		
-	ret
-
-Mode_M8_Identify:
-	sts	Ch1_DmxH,Reg1
-	sts	Ch1_DmxL,Reg1
-
-	lds	Reg0,EmitterCCT3000
-	sts	Ch2_DmxH,Reg0
-	sts	Ch2_DmxL,Reg0
-	
-	ret
-No_Mode_M8:
 
 ;* ------------------------------------------------------------------------
 
@@ -8369,7 +8359,7 @@ CalculatePWM:
 	lds	Reg1,Ch2_DimH		;
 	lds	Reg0,Ch2_DimL		; 
 	sts	Ch3_DimH,Reg1		;
-	sts	Ch3_DimH,Reg0		;
+ERROR	sts	Ch3_DimL,Reg0		;
 
 	lds	Reg1,Ch2_PwmH		;
 	lds	Reg0,Ch2_PwmL		;
@@ -11831,25 +11821,6 @@ SetModeM7:
 End_SetModeM7:
 
 ;* ------------------------------------------------------------------------
-;* Mode M8, Extended4:
-;* ------------------------------------------------------------------------
-
-SetModeM8:
-	cpi	Reg0,7
-	brne	End_SetModeM8
-
-	ldi	Reg0,1			; 1 Input Channel
-	sts	NrChannels,Reg0
-
-	ldi	Reg0,4			; 4 Output Channels
-	sts	NrOutputs,Reg0
-
-	sbr	F_TunableMode,(1<<TunableMode)	; Set Flag: TunableMode
-	rjmp	End_SetModes
-
-End_SetModeM8:
-
-;* ------------------------------------------------------------------------
 
 	sts	DeviceMode,Zero
 	rjmp	SetModeM1
@@ -12074,7 +12045,7 @@ ReadSettings_Old:
 	ld	Reg2,z+			; get data
 	sub	Reg3,Reg2			; Subtract from Checksum 
 	sbc	Reg4,Zero			;
-	sts	TTWCCTColorRange,Reg2		; Store data
+	sts	CCTmode,Reg2		; Store data
 
 ReadSettingsChecksum:
 	ld	Reg2,z+			; get checksum_H
@@ -12087,6 +12058,14 @@ ReadSettingsChecksum:
 	ret
 
 Settings_Ok2:
+	lds	Reg0,DeviceMode		; M8 is removed
+	cpi	Reg0,7
+	brne	Settings_Ok2_
+
+	ldi	Reg0,3			; Replace by M4
+	sts	DeviceMode,Reg0
+	
+Settings_Ok2_:
 	ldi	Reg0,Ok	
 	ret
 
@@ -12120,7 +12099,8 @@ DefaultSettings:
 	ldi	Reg0,100			; Max Output 100%
 	sts	MaximumOutput,Reg0		;
 
-	sts	TTWCCTColorRange,Zero		; CCT=4000K
+	sts	CCTmode,Zero		; TTW CCT= 1400-4000K
+					; TWD CCT= 1400-3000K
 
 WriteSettings:
 	rcall	WaitNVMbusy
@@ -12220,7 +12200,7 @@ WriteSettings_Old:
 	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
 
-	lds	Reg0,TTWCCTColorRange		; Get data
+	lds	Reg0,CCTmode		; Get data
 	sub	Reg3,Reg0			; Subtract from Checksum
 	sbc	Reg4,Zero			;
 	rcall	WriteEEPROMByte		; Store data
