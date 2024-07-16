@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.13 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.13_V4.2.asm
+;*  Version   :	Application V3.14 Bootloader V4.2
+;*  File      :	MoodspotIII_V3.14_V4.2.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=13
+.equ	FW_Minor=14
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -23,7 +23,7 @@
 #define Application
 #define Bootloader
 
-#define CRC_Off
+;#define CRC_Off
 ;#define TESTING
 ;#define NoLEDRed
 ;#define NoLEDGreen
@@ -116,7 +116,8 @@
 ;*	Mode M8 added
 ;* V3.13	Mode M8 removed
 ;*	TWD CCT Config added
-;*	ParallelMode BUG
+;* V3.14	ParallelMode bugs solved
+;*	Emmitter programming commands added, IZI-Manager >= V1.8.16
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -276,6 +277,7 @@
 .equ	Reply_TimeoutDiscover485=1	; 1ms Reply Timeout
 .equ	TestMode_Timeout=5		; Testmode Timeout. Max 1310 (sec) 
 .equ	Control_Timeout=(2*50)		; Control Timeout. Max 255 (* 20msec) 
+.equ	UpdateEmitter_Timeout=(5*50)	; 5*50= 5sec
 
 .equ	ADC_Prescaler=4		; Prescaler for 8 channel, Each channel sampled at +/- 250Hz
 
@@ -863,6 +865,8 @@ PCcontrolTimeout0:.BYTE 1
 
 TestModeTimeout1:.BYTE 1
 TestModeTimeout0:.BYTE 1
+
+UpdateEmitterTimeout:.BYTE 1
 
 MasterChannel:.BYTE 1
 MasterCounter:.BYTE 1
@@ -2866,8 +2870,8 @@ Cmd07:
 	cpi	Reg1,Command_LockBaudrate	; LockBaudrate Command
 	brne	Cmd07End
 
-	rcall	SetLockbaudTimeout
-	rcall	SetPCcontrolTimeout
+	call	SetLockbaudTimeout
+	call	SetPCcontrolTimeout
 
 	rjmp	ReplyCommandFinished
 Cmd07End:
@@ -2939,7 +2943,7 @@ Cmd09:
 	ldi	zh,high(DriverID3)
 	ldi	zl,low(DriverID3)
 	ldi	Reg1,4
-	rcall	BufferCopy
+	call	BufferCopy
 
 	lds	Reg0,DMXaddressH
 	andi	Reg0,~0x80			; Clear DeviceProgrammed bit
@@ -3477,6 +3481,170 @@ ReadEPDataLoop:
 
 	rjmp	ReplyCommandFinished
 Cmd85End:
+
+;* ------------------------------------------------------------------------
+;*  0x86 Update Emitter Command:
+;* ------------------------------------------------------------------------
+Cmd86:
+	cpi	Reg1,Command_UpdateEmitter	; Update Emitter
+	brne	Cmd86End
+
+	ldi	Reg0,UpdateEmitter_Timeout
+	sts	UpdateEmitterTimeout,Reg0
+
+	rjmp	ReplyCommandFinished
+Cmd86End:
+
+;* ------------------------------------------------------------------------
+;*  0x87 Send Emitter Data Command:
+;* ------------------------------------------------------------------------
+Cmd87:
+	cpi	Reg1,Command_SendEmitterData	; Send Emitter Data
+	brne	Cmd87End
+
+	lds	Reg1,UpdateEmitterTimeout
+	tst	Reg1
+	breq	Cmd87Error
+
+	ldi	Reg1,UpdateEmitter_Timeout
+	sts	UpdateEmitterTimeout,Reg1
+
+	ldi	yl,low(EmitterType)		; Pointer to Data
+	ldi	yh,high(EmitterType)		;
+	ld	Reg1,z+
+	add	yl,Reg1
+	adc	yh,Reg0
+
+	cp	Reg1,Zero
+	cpc	Reg0,Zero
+	brne	Cmd87_
+
+	lds	Reg0,CMDBuffer+10
+	lds	Reg1,EmitterType
+	cp	Reg0,Reg1
+	lds	Reg0,CMDBuffer+11
+	lds	Reg1,EmitterRevision
+	cpc	Reg0,Reg1
+	breq	Cmd87_
+
+	ldi	Reg0,WrongType		;
+	sts	ReplyBuffer+8,Reg0
+
+	sts	UpdateEmitterTimeout,Zero
+
+	rjmp	ReplyCommandFinished
+
+Cmd87_:
+	lds	Reg1,CMDBuffer+7		; Get Number of Bytes
+	subi	Reg1,2			; Address Bytes already read
+Cmd87loop:
+	ld	Reg0,z+
+	st	y+,Reg0
+	dec	Reg1
+	brne	Cmd87loop
+
+	rjmp	ReplyCommandFinished
+
+Cmd87Error:
+	ldi	Reg0,nOk
+	sts	ReplyBuffer+8,Reg0
+	rjmp	ReplyCommandFinished
+
+Cmd87End:
+
+;* ------------------------------------------------------------------------
+;*  0x88 Write Emitter Table Command:
+;* ------------------------------------------------------------------------
+Cmd88:
+	cpi	Reg1,Command_WriteEmitterTable	; Write Emitter Table
+	breq	Cmd88_
+	rjmp	Cmd88End
+
+Cmd88_:
+	lds	Reg1,UpdateEmitterTimeout
+	tst	Reg1
+	breq	Cmd88Error
+
+	sts	UpdateEmitterTimeout,Zero
+
+	sts	UNIOnrBytesH,Reg0		; Store Nr. Bytes incl. CRC
+	mov	Reg1,Reg0			;
+	ld	Reg0,z+			;
+	sts	UNIOnrBytesL,Reg0		;
+	sbiw	Reg1:Reg0,2			; Subtract CRC Bytes
+
+	ldi	Reg2,high(EmitterEEPROM_Parameters)
+	mov	Reg3,Reg2
+	ldi	Reg2,low(EmitterEEPROM_Parameters)
+	add	Reg2,Reg0
+	adc	Reg3,Reg1
+
+	call	EmitterTableCRC
+	tst	Reg0
+	breq	Cmd88__
+
+Cmd88Error:
+	ldi	Reg0,nOk
+	sts	ReplyBuffer+8,Reg0
+	rjmp	ReplyCommandFinished
+
+Cmd88__:
+	rcall	SendIZIReplyAndWait		; Send and wait for IZI-Reply to be transmitted
+
+	cli				; Clear Global Interrupt
+
+	lds	Reg0,USARTD0_CTRLA		; Stop All Low-Level Interrupts
+	sts	USARTD0_CTRLA,Zero		;
+	push	Reg0			;
+	lds	Reg0,ADCA_CH0_INTCTRL		;
+	sts	ADCA_CH0_INTCTRL,Zero		;
+	push	Reg0			;
+
+	lds	Reg0,TCE0_PER		; Save TimerE0 PER
+	lds	Reg1,TCE0_PER+1		;
+	push	Reg0			;
+	push	Reg1			;
+
+	ldi	Reg1,(1<<Pin_EE_IO)		; Set EE_IO Low
+	sts	PortCLR_EE_IO,Reg1		;
+	sts	PortDIRSET_EE_IO,Reg1		;
+
+	ldi	Reg0,10			; Pre Standby Pulse 10us
+	call	Wait1us			;
+
+	call	InitUNIO
+
+	ldi	Reg1,high(EmitterEEPROM_Parameters)	; Set UNIO Start Address
+	ldi	Reg0,low(EmitterEEPROM_Parameters)	; 
+	sts	UNIOaddressH,Reg1		;
+	sts	UNIOaddressL,Reg0		;
+
+	ldi	zh,high(EmitterType)		; Set Source Pointer (RAM)
+	ldi	zl,low(EmitterType)		;
+
+	sei
+	call	UNIO_Write
+	cli				; Clear Global Interrupt
+
+	sts	TCE0_CNT,Zero		; Reset TimerE0 Counter  
+	sts	TCE0_CNT+1,Zero		; 	
+
+	pop	Reg1			; Restore TimerE0 PER
+	pop	Reg0			;	
+	sts	TCE0_PER,Reg0		;	
+	sts	TCE0_PER+1,Reg1		;
+
+	pop	Reg0			; Restore Interrupts
+	sts	ADCA_CH0_INTCTRL,Reg0		;
+	pop	Reg0			;
+	sts	USARTD0_CTRLA,Reg0		;
+
+	lds	Reg0,PMIC_CTRL		; Enable Low&Mid&high Level Interrupts
+	ori	Reg0,PMIC_LOLVLEN_bm|PMIC_MEDLVLEN_bm|PMIC_HILVLEN_bm;
+	sts	PMIC_CTRL,Reg0		;
+
+	sei				; Enable Interrupts
+Cmd88End:
 
 ;* ------------------------------------------------------------------------
 ;*  End of IZI-Command Switch:
@@ -4517,6 +4685,15 @@ DoControlTimeout:
 	sts	DIM_Ch4_Filt_H,Zero		;
 	sts	DIM_Ch4_Filt_L,Zero		;
 End_ControlTimeout:
+
+;* ------------------------------------------------------------------------
+;*  UpdateEmitter Timeout:
+;* ------------------------------------------------------------------------
+
+	lds	Reg0,UpdateEmitterTimeout
+	dec	Reg0
+	cpse	Reg0,FF
+	sts	UpdateEmitterTimeout,Reg0
 
 ;* ------------------------------------------------------------------------
 ;*  Overtemp handler:
@@ -8359,7 +8536,7 @@ CalculatePWM:
 	lds	Reg1,Ch2_DimH		;
 	lds	Reg0,Ch2_DimL		; 
 	sts	Ch3_DimH,Reg1		;
-ERROR	sts	Ch3_DimL,Reg0		;
+	sts	Ch3_DimL,Reg0		;
 
 	lds	Reg1,Ch2_PwmH		;
 	lds	Reg0,Ch2_PwmL		;
@@ -11585,42 +11762,6 @@ OutputMax:
 	sts	ADCLedTempHysteresisL,Reg0
 
 ;* ------------------------------------------------------------------------
-;* Parallel Mode:
-;* ------------------------------------------------------------------------
-
-	sbrs	F_Parallel,Parallel
-	rjmp	SetModes_EndParallel
-
-	lds	Reg0,SensCh2
-	sts	SensCh3,Reg0
-	sts	SensCh4,Reg0
-
-	lds	Reg0,SensCh1
-	sts	SensCh2,Reg0
-
-	lds	Reg0,RiseTimeCh2
-	sts	RiseTimeCh3,Reg0
-	sts	RiseTimeCh4,Reg0
-
-	lds	Reg0,RiseTimeCh1
-	sts	RiseTimeCh2,Reg0
-
-	lds	Reg0,VfMinCh2
-	sts	VfMinCh3,Reg0
-	sts	VfMinCh4,Reg0
-
-	lds	Reg0,VfMinCh1
-	sts	VfMinCh2,Reg0
-
-	lds	Reg0,VfMaxCh2
-	sts	VfMaxCh3,Reg0
-	sts	VfMaxCh4,Reg0
-
-	lds	Reg0,VfMaxCh1
-	sts	VfMaxCh2,Reg0
-SetModes_EndParallel:
-
-;* ------------------------------------------------------------------------
 ;* Set Mode Flags, NrChannels, NrOutputs:
 ;* ------------------------------------------------------------------------
 	
@@ -11629,12 +11770,16 @@ SetModes_EndParallel:
 	lds	Reg0,DeviceMode
 	andi	Reg0,0x0F
 
+SetDeviceModesKey:
 	lds	Reg1,Key			; If no Extended Table, goto old
 	cpi	Reg1,0xAB			;
-	brne	SetDeviceModes_Old		;
+	brne	SetDeviceModesNoKey		;
 	lds	Reg1,Key+1			;
 	cpi	Reg1,0xBA			;
-	brne	SetDeviceModes_Old		;
+	breq	SetDeviceModes_		;
+
+SetDeviceModesNoKey:
+	rjmp	SetDeviceModes_Old
 
 SetDeviceModes_:
 	ldi	yl,low(ModeDefM1)
@@ -11678,7 +11823,41 @@ SetDeviceModes__:
 	bst	Reg0,ModeParallel
 	bld	F_Parallel,Parallel
 
-	rjmp	End_SetModes
+;* ------------------------------------------------------------------------
+;* Parallel Mode:
+;* ------------------------------------------------------------------------
+
+	sbrs	F_Parallel,Parallel
+	rjmp	SetModes_EndParallel
+
+	lds	Reg0,SensCh2
+	sts	SensCh3,Reg0
+	sts	SensCh4,Reg0
+
+	lds	Reg0,SensCh1
+	sts	SensCh2,Reg0
+
+	lds	Reg0,RiseTimeCh2
+	sts	RiseTimeCh3,Reg0
+	sts	RiseTimeCh4,Reg0
+
+	lds	Reg0,RiseTimeCh1
+	sts	RiseTimeCh2,Reg0
+
+	lds	Reg0,VfMinCh2
+	sts	VfMinCh3,Reg0
+	sts	VfMinCh4,Reg0
+
+	lds	Reg0,VfMinCh1
+	sts	VfMinCh2,Reg0
+
+	lds	Reg0,VfMaxCh2
+	sts	VfMaxCh3,Reg0
+	sts	VfMaxCh4,Reg0
+
+	lds	Reg0,VfMaxCh1
+	sts	VfMaxCh2,Reg0
+SetModes_EndParallel:
 
 ;* ------------------------------------------------------------------------
 
@@ -11690,6 +11869,7 @@ SetDeviceModes_Old:				; Only for WRGB Types
 	sts	DeviceMode,Reg0
 
 SetDeviceModes_Old_:
+;	rjmp	End_SetModes
 
 ;* ------------------------------------------------------------------------
 ;* Mode M1, Master RGBW:
@@ -12969,6 +13149,120 @@ UNIO_SendByteLoop:
 	ret
 
 ;* ------------------------------------------------------------------------
+;*  Function  :UNIO_Write
+;*  Purpose   :-
+;*  Arguments :zh:zl= Pointer to Source Data
+;*	   UNIOaddressH/L= UNIO Destination Address
+;*	   UNIOnrWriteH/L= Nr Bytes to be written
+;*  Uses      :-
+;*  Returns   :-
+;* ------------------------------------------------------------------------
+
+UNIO_Write:
+	cbr	F_WriteFromFlash,(1<<WriteFromFlash); Data from RAM
+
+	ldi	Reg1,(1<<Pin_EE_IO)		; Set EE_IO Low
+	sts	PortCLR_EE_IO,Reg1		;
+	sts	PortDIRSET_EE_IO,Reg1		;
+
+	ldi	Reg0,10			; Pre Standby Pulse 10us
+	call	Wait1us			;
+
+	sts	PortDIRCLR_EE_IO,Reg1		; Set EE_IO High
+
+	ldi	Reg0,1			; Standby Pulse min 600us
+	call	Wait1ms			;
+
+	ldi	yh,high(UNIOwriteBuffer)	;
+	ldi	yl,low(UNIOwriteBuffer)		;
+
+	ldi	Reg0,UNIO_Start		; Set Start Header
+	st	y+,Reg0			;
+
+	ldi	Reg0,UNIO_Slave		; Set Slave Address
+	st	y+,Reg0			;
+
+	ldi	Reg0,UNIO_C_WREN		; Command Set WriteEnable latch
+	st	y+,Reg0			;
+
+	sbiw	yh:yl,3
+
+	ldi	Reg0,3			; Send 3 Bytes
+	rcall	UNIO_SendCommand		;
+
+	ldi	yh,high(UNIOwriteBuffer+2)	; Preserve Start & Slave
+	ldi	yl,low(UNIOwriteBuffer+2)	;
+
+	ldi	Reg0,UNIO_C_WRSR		; Command Status Write
+	st	y+,Reg0			;
+
+	ldi	Reg0,$04			; Set Status Register
+	st	y+,Reg0			;
+
+	sbiw	yh:yl,4
+
+	ldi	Reg0,4			; Send 4 Bytes
+	rcall	UNIO_SendCommand		;
+
+UNIO_WriteLoop:
+	wdr
+	
+	ldi	yh,high(UNIOwriteBuffer+2)	; Preserve Start & Slave
+	ldi	yl,low(UNIOwriteBuffer+2)	;
+
+	ldi	Reg0,UNIO_C_WREN		; Command Set WriteEnable latch
+	st	y+,Reg0			;
+
+	sbiw	yh:yl,3
+
+	ldi	Reg0,3			; Send 3 Bytes
+	rcall	UNIO_SendCommand		;
+
+	ldi	yh,high(UNIOwriteBuffer+2)	; Preserve Start & Slave
+	ldi	yl,low(UNIOwriteBuffer+2)	;
+
+	ldi	Reg0,UNIO_C_WRITE		; Command Write
+	st	y+,Reg0			;
+
+	lds	Reg1,UNIOaddressH		; Set UNIO Address
+	lds	Reg0,UNIOaddressL		;
+	st	y+,Reg1			;
+	st	y+,Reg0			;
+
+	adiw	Reg1:Reg0,16		; Increment for next Cycle
+	sts	UNIOaddressH,Reg1		;
+	sts	UNIOaddressL,Reg0		;
+
+	sbiw	yh:yl,5
+
+	lds	Reg1,UNIOnrBytesH
+	lds	Reg0,UNIOnrBytesL
+	subi	Reg0,16
+	sbci	Reg1,0
+	breq	UNIO_WriteLast
+	brcs	UNIO_WriteLast
+
+	sts	UNIOnrBytesH,Reg1
+	sts	UNIOnrBytesL,Reg0
+	ldi	Reg0,(5+16)			; Send 5+16 Bytes
+;	sbr	F_WriteFromFlash,(1<<WriteFromFlash);
+	rcall	UNIO_SendCommand		;
+
+	rjmp	UNIO_WriteLoop
+
+UNIO_WriteLast:
+	lds	Reg0,UNIOnrBytesL		; Send 5+Remaining Bytes
+	subi	Reg0,(256-5)		;
+;	sbr	F_WriteFromFlash,(1<<WriteFromFlash);
+	rcall	UNIO_SendCommand		;
+
+UNIO_WriteStop:
+	ldi	Reg0,(1<<Pin_EE_IO)		; Set EE Pin Input
+	sts	PortDIRCLR_EE_IO,Reg0		;
+
+	ret
+
+;* ------------------------------------------------------------------------
 ;*  Function  :UNIO_Read
 ;*  Purpose   :-
 ;*  Arguments :zh:zl= Pointer to Destination Data
@@ -13138,17 +13432,14 @@ UNIOwait1:
 	ret
 
 ;* ------------------------------------------------------------------------
-;*  Function  :CheckEmitterCRC
+;*  Function  :CheckEmitterCRC/EmitterTableCRC
 ;*  Purpose   :-
-;*  Arguments :-
+;*  Arguments :Reg1:Reg0= NrBytes ex CRC (EmitterTableCRC)
 ;*  Uses      :-
 ;*  Returns   :Reg0=0 if CRC Ok
 ;* ------------------------------------------------------------------------
 
 CheckEmitterCRC:
-	ldi	yh,high(EmitterType)
-	ldi	yl,low(EmitterType)
-
 	ldi	Reg1,high(64+(4*256))		; Get total Table
 	ldi	Reg0,low(64+(4*256))		;
 
@@ -13163,6 +13454,10 @@ CheckEmitterCRC:
 	ldi	Reg0,low(64+(4*256)+2+32+32+64)	;
 
 CheckEmitterCRC_:
+EmitterTableCRC:
+	ldi	yh,high(EmitterType)
+	ldi	yl,low(EmitterType)
+
 	mov	Reg4,FF			; Init Checksum
 	mov	Reg3,FF			;
 
@@ -13186,6 +13481,10 @@ CheckEmitterCRCLoop:
 End_CheckEmitterCRC:
 	ret
 	
+;* ------------------------------------------------------------------------
+;* Interrupt Routines
+;* ------------------------------------------------------------------------
+
 ;* ------------------------------------------------------------------------
 ;*  Function  :TimerE0 - LowLevel
 ;*  Purpose   :TimerE0 overflow Interrupt. Called every 1ms, 575us or 1575us,
@@ -13651,17 +13950,17 @@ USART_IZI_MSB_Ok:
 
 	swap	Reg1
 	subi	Reg0,0x30			; 0x30= '0'
-	brcs	USART_IZI_Error
+	brcs	USART_IZI_Error_
 
 	cpi	Reg0,10
 	brcs	LSB_Ok
 
 	subi	Reg0,7
 	cpi	Reg0,10
-	brcs	USART_IZI_Error 
+	brcs	USART_IZI_Error_
 
-	cpi	Reg0,16
-	brcc	USART_IZI_Error
+;	cpi	Reg0,16
+;	brcc	USART_IZI_Error_
 
 LSB_Ok:
 	add	Reg0,Reg1
@@ -13729,7 +14028,7 @@ USART_IZI_ReceiveChecksum:
 	lds	Reg1,Checksum
 	cp	Reg0,Reg1
 	breq	USART_IZI_End
-	
+
 USART_IZI_Error:
 USART_IZI_Done:
 	cbr	F_ValidStart,(1<<ValidStart)	; Clear flag: ValidStart
