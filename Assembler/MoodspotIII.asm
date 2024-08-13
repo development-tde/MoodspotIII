@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.14 Bootloader V4.2
-;*  File      :	MoodspotIII_V3.14_V4.2.asm
+;*  Version   :	Application V3.15 Bootloader V4.3
+;*  File      :	MoodspotIII_V3.15_V4.3.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=14
+.equ	FW_Minor=15
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -118,6 +118,7 @@
 ;*	TWD CCT Config added
 ;* V3.14	ParallelMode bugs solved
 ;*	Emmitter programming commands added, IZI-Manager >= V1.8.16
+;* V3.15	RS485 communication bug solved
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -5530,6 +5531,11 @@ SendIZIReplyAndWait:
 	rcall	SendIZIReply_
 
 WaitIZIReply_:
+	lds	Reg1,IOExp_OutReg1
+	lds	Reg0,IOExp_OutReg1_
+	cpse	Reg0,Reg1
+	call	IOExpander_Write
+
 	sbrc	F_IZIReply,IZIReply
 	rjmp	WaitIZIReply_
 
@@ -16264,11 +16270,11 @@ CRC:	.db	0xFF,0xFF
 #ifdef Bootloader
 ;* ------------------------------------------------------------------------
 ;*  BootLoader Start:
-;*  Bootloader Version V4.2
+;*  Bootloader Version V4.3
 ;*
 ;*  IZI-Link Bootloader Revision:
 .equ	BTL_Major=4
-.equ	BTL_Minor=2
+.equ	BTL_Minor=3
 ;*  IZI-Link Protocol Revision:
 .equ	B_Protocol_Major=1
 .equ	B_Protocol_Minor=0
@@ -16332,6 +16338,7 @@ CRC:	.db	0xFF,0xFF
 ;* V4.0	Device Identity from Emitter
 ;* V4.1	Table from Flash possible. WD3000 Variant defined
 ;* V4.2	Max 4 Variants fixed ID's 29,30,31,32
+;* V4.3	RS485 communication bug solved
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -18674,6 +18681,11 @@ B_SendIZIReplyAndWait:
 	rcall	B_SendIZIReply_
 
 B_WaitIZIReply_:
+	lds	Reg0,IOExp_OutReg1		;
+	lds	Reg1,IOExp_OutReg1_
+	cpse	Reg0,Reg1
+	rcall	B_IOExpander_Write
+	
 	sbrc	F_IZIReply,IZIReply
 	rjmp	B_WaitIZIReply_
 
