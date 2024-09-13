@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.15 Bootloader V4.3
-;*  File      :	MoodspotIII_V3.15_V4.3.asm
+;*  Version   :	Application V3.16 Bootloader V4.3
+;*  File      :	MoodspotIII_V3.16_V4.3.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=15
+.equ	FW_Minor=16
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -23,7 +23,7 @@
 #define Application
 #define Bootloader
 
-;#define CRC_Off
+#define CRC_Off
 ;#define TESTING
 ;#define NoLEDRed
 ;#define NoLEDGreen
@@ -119,6 +119,7 @@
 ;* V3.14	ParallelMode bugs solved
 ;*	Emmitter programming commands added, IZI-Manager >= V1.8.16
 ;* V3.15	RS485 communication bug solved
+;* V3.16	2200K - 3000K CCT mode added
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -1374,6 +1375,7 @@ Ch4_yl:	.BYTE 1
 CCTmode:	.BYTE 1
 ; bit0 = TTW CCT 0=1400-4000 1=1400-6500
 ; bit1 = TWD CCT 0=1400-3000 1=1800-3000
+; bit2 = TWD CCT 0=1400-3000 1=2200-3000
 
 ;* ------------------------------------------------------------------------
 
@@ -3098,6 +3100,8 @@ Cmd0B_Old:
 
 	bst	Reg2,0
 	bld	Reg0,1
+	bst	Reg2,1
+	bld	Reg0,2
 
 Cmd0B_SetCCT:
 	sts	CCTmode,Reg0
@@ -3362,7 +3366,7 @@ Cmd0F_Old:
 
 	lds	Reg0,CCTmode
 	lsr	Reg0
-	andi	Reg0,0x01
+	andi	Reg0,0x03
 	st	y+,Reg0
 
 	pop	yl
@@ -6567,14 +6571,17 @@ Mode_M4_:
 	sts	Ch1_DmxH,Reg4
 	sts	Ch1_DmxL,Reg4
 
+	clr	Reg2
 	lds	Reg1,CCTmode
+	sbrc	Reg1,1
+	ldi	Reg2,40
+	sbrc	Reg1,2
+	ldi	Reg2,80
+
 	lds	Reg0,EmitterCCT3000
-	sbrc	Reg1,1
-	subi	Reg0,40
+	sub	Reg0,Reg2
 	mul	Reg0,Reg4
-	ldi	Reg0,40
-	sbrc	Reg1,1
-	add	R1,Reg0
+	add	R1,Reg2
 	sts	Ch2_DmxH,R1
 	sts	Ch2_DmxL,R0
 		
@@ -6956,14 +6963,17 @@ Mode_M6_TrueWD__:
 	sts	Ch1_DmxH,Reg4
 	sts	Ch1_DmxL,Reg4
 
+	clr	Reg2
 	lds	Reg1,CCTmode
+	sbrc	Reg1,1
+	ldi	Reg2,40
+	sbrc	Reg1,2
+	ldi	Reg2,80
+
 	lds	Reg0,EmitterCCT3000
-	sbrc	Reg1,1
-	subi	Reg0,40
+	sub	Reg0,Reg2
 	mul	Reg0,Reg4
-	ldi	Reg0,40
-	sbrc	Reg1,1
-	add	R1,Reg0
+	add	R1,Reg2
 	sts	Ch2_DmxH,R1
 	sts	Ch2_DmxL,R0
 
@@ -7362,14 +7372,17 @@ Mode_M7_TrueWD__:
 	sts	Ch1_DmxH,Reg4
 	sts	Ch1_DmxL,Reg4
 
+	clr	Reg2
 	lds	Reg1,CCTmode
+	sbrc	Reg1,1
+	ldi	Reg2,40
+	sbrc	Reg1,2
+	ldi	Reg2,80
+
 	lds	Reg0,EmitterCCT3000
-	sbrc	Reg1,1
-	subi	Reg0,40
+	sub	Reg0,Reg2
 	mul	Reg0,Reg4
-	ldi	Reg0,40
-	sbrc	Reg1,1
-	add	R1,Reg0
+	add	R1,Reg2
 	sts	Ch2_DmxH,R1
 	sts	Ch2_DmxL,R0
 	
