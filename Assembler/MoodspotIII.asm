@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.16 Bootloader V4.3
-;*  File      :	MoodspotIII_V3.16_V4.3.asm
+;*  Version   :	Application V3.17 Bootloader V4.3
+;*  File      :	MoodspotIII_V3.17_V4.3.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=16
+.equ	FW_Minor=17
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -23,7 +23,7 @@
 #define Application
 #define Bootloader
 
-#define CRC_Off
+;#define CRC_Off
 ;#define TESTING
 ;#define NoLEDRed
 ;#define NoLEDGreen
@@ -120,6 +120,7 @@
 ;*	Emmitter programming commands added, IZI-Manager >= V1.8.16
 ;* V3.15	RS485 communication bug solved
 ;* V3.16	2200K - 3000K CCT mode added
+;* V3.17	Brownout voltage 42->40V
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -251,7 +252,7 @@
 
 .equ	LED_NTCTempHysteresis=2		; Hysteresis for External NTC temperature derating
 
-.equ	VBrownOut=42		; Brown-Out Voltage
+.equ	VBrownOut=40		; Brown-Out Voltage
 .equ	VBrownOutHyst=1		; Brown-Out Hysteresis
 
 .equ	VOverVoltage=52
