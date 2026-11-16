@@ -1,19 +1,19 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.17 Bootloader V4.3
-;*  File      :	MoodspotIII_V3.17_V4.3.asm
+;*  Version   :	Application V3.20 Bootloader V4.3
+;*  File      :	MoodspotIII_V3.20_V4.3.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
 ;*  Purpose   :	-
 ;*  Created   :	2021
-;*  Modified  :	2024
+;*  Modified  :	2026
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=17
+.equ	FW_Minor=20
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -21,7 +21,7 @@
 ;* ------------------------------------------------------------------------
 
 #define Application
-#define Bootloader
+;#define Bootloader
 
 ;#define CRC_Off
 ;#define TESTING
@@ -120,7 +120,11 @@
 ;*	Emmitter programming commands added, IZI-Manager >= V1.8.16
 ;* V3.15	RS485 communication bug solved
 ;* V3.16	2200K - 3000K CCT mode added
-;* V3.17	Brownout voltage 42->40V
+;* V3.17	Brownout voltage 42->35V
+;* V3.18	Parallel mode bugs solved
+;* V3.19	WDled Mode added
+;*	Other Parallel mode bugs solved
+;* V3.20	Dynamic modes filter added
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -252,7 +256,7 @@
 
 .equ	LED_NTCTempHysteresis=2		; Hysteresis for External NTC temperature derating
 
-.equ	VBrownOut=40		; Brown-Out Voltage
+.equ	VBrownOut=35		; Brown-Out Voltage
 .equ	VBrownOutHyst=1		; Brown-Out Hysteresis
 
 .equ	VOverVoltage=52
@@ -279,7 +283,7 @@
 .equ	Reply_TimeoutPLC=1		; 1ms Reply Timeout
 .equ	Reply_TimeoutDiscover485=1	; 1ms Reply Timeout
 .equ	TestMode_Timeout=5		; Testmode Timeout. Max 1310 (sec) 
-.equ	Control_Timeout=(2*50)		; Control Timeout. Max 255 (* 20msec) 
+.equ	Control_Timeout=174		; Control Timeout. Max 255 (* 10msec) 
 .equ	UpdateEmitter_Timeout=(5*50)	; 5*50= 5sec
 
 .equ	ADC_Prescaler=4		; Prescaler for 8 channel, Each channel sampled at +/- 250Hz
@@ -300,6 +304,7 @@
 .equ	MaxCurrentLF=217		;
 
 ;*  Minimum DAC values to prevent discontinuous switching:
+.equ	DacMinimumWD=17		; DACminimum=17 for High Switching Frequency
 .equ	DacMinimumHF=25		; DACminimum=17 for High Switching Frequency
 				; Must be > EfactorHF / Dfactor
 .equ	DacMinimumMF=80		; DACminimum=33 for Mid Switching Frequency
@@ -899,6 +904,8 @@ ModeFlagsL:	.BYTE 1
 .equ	ModeChangeOver=1	; Crossover Mode
 .equ	ModeParallel=2	; Ch1/2 & Ch3/4 Parallel Mode
 .equ	ModeNoTempComp=3	; No ColorMix Temperature Compensation
+.equ	ModeParallel2=4	; For MoodSpot+
+.equ	ModeWDled=5		; WarmDimming LED (Bridgelux)
 
 SwitchMode:	.BYTE 1
 SwitchTimeout:.BYTE 1
@@ -1378,6 +1385,32 @@ CCTmode:	.BYTE 1
 ; bit1 = TWD CCT 0=1400-3000 1=1800-3000
 ; bit2 = TWD CCT 0=1400-3000 1=2200-3000
 
+SwitchFilter1:.BYTE 1
+SwitchFilter0:.BYTE 1
+Filterspeed:.BYTE 1
+
+DynFilt_Ch1_H:.BYTE 1
+DynFilt_Ch1_L:.BYTE 1
+DynFilt_Ch2_H:.BYTE 1
+DynFilt_Ch2_L:.BYTE 1
+DynFilt_Ch3_H:.BYTE 1
+DynFilt_Ch3_L:.BYTE 1
+DynFilt_Ch4_H:.BYTE 1
+DynFilt_Ch4_L:.BYTE 1
+DynFilt_Master_H:.BYTE 1
+DynFilt_Master_L:.BYTE 1
+
+Ch1_Dim_H:	.BYTE 1
+Ch1_Dim_L:	.BYTE 1
+Ch2_Dim_H:	.BYTE 1
+Ch2_Dim_L:	.BYTE 1
+Ch3_Dim_H:	.BYTE 1
+Ch3_Dim_L:	.BYTE 1
+Ch4_Dim_H:	.BYTE 1
+Ch4_Dim_L:	.BYTE 1
+Master_Dim_H:.BYTE 1
+Master_Dim_L:.BYTE 1
+
 ;* ------------------------------------------------------------------------
 
 ExternProdData:.BYTE 16		; Maintain the following Order until SRAM End!!
@@ -1450,7 +1483,7 @@ TableCh2:	.BYTE 256
 TableCh3:	.BYTE 256
 TableCh4:	.BYTE 256
 
-Key:	.BYTE 2		; If Key= 0xAB, 0xBA, Then Table is Extended
+Key:	.BYTE 2		; If Key= 0xAB, 0xBA, then Table is Extended
 
 MonitorDef:	.BYTE 32
 ConfigDef:	.BYTE 32
@@ -1787,7 +1820,7 @@ PCB_Old:
 	breq	End_DeviceType		; If zero, no Alternative from Flash is defined
 
 	cpi	Reg0,1			; Variant1= WD3000
-	breq	TableWD3000
+	rjmp	TableWD3000
 
 ;	cpi	Reg0,2			; Variant2
 ;	breq	Table_Variant2
@@ -2053,7 +2086,7 @@ End_LogPage:
 	sts	SequenceCount1,FF
 	sts	ControlMode,FF
 
-	ldi	Reg0,250			; Start with 5sec Timeout
+	ldi	Reg0,250			; Start with 2.5sec Timeout
 	sts	ControlTimeout,Reg0		;
 
 ;	ldi	Reg0,PowerUpFail_Timeout
@@ -2061,57 +2094,6 @@ End_LogPage:
 
 	ldi	Reg0,Data_Timeout
 	sts	DataTimeout,Reg0
-
-	ldi	zh,high(Random_Table*2)
-	ldi	zl,low(Random_Table*2)
-	ldi	yh,high(RandomTable)
-	ldi	yl,low(RandomTable)
-	sts	Tmp_yh,yh
-	sts	Tmp_yl,yl
-
-	ldi	Reg2,48
-RandomTableLoop:
-	lpm	Reg1,z+
-	lpm	Reg0,z+
-
-	lsr	Reg1
-	ror	Reg0
-	lsr	Reg1
-	ror	Reg0
-	lsr	Reg1
-	ror	Reg0
-	lsr	Reg1
-	ror	Reg0
-
-#ifdef RandomOff
-	clr	Reg1
-	clr	Reg0
-#endif
-	st	y+,Reg1
-	st	y+,Reg0
-
-	dec	Reg2
-	brne	RandomTableLoop
-
-	ldi	yh,high(Ch1_PWM_Table)
-	ldi	yl,low(Ch1_PWM_Table)
-	sts	Ch1_yh,yh
-	sts	Ch1_yl,yl
-
-	ldi	yh,high(Ch2_PWM_Table)
-	ldi	yl,low(Ch2_PWM_Table)
-	sts	Ch2_yh,yh
-	sts	Ch2_yl,yl
-
-	ldi	yh,high(Ch3_PWM_Table)
-	ldi	yl,low(Ch3_PWM_Table)
-	sts	Ch3_yh,yh
-	sts	Ch3_yl,yl
-
-	ldi	yh,high(Ch4_PWM_Table)
-	ldi	yl,low(Ch4_PWM_Table)
-	sts	Ch4_yh,yh
-	sts	Ch4_yl,yl
 
 	lds	Reg0,VfMinCh1		; Set Initial Vf Voltages
 	sts	State_Vf1h,Reg0		;
@@ -3108,7 +3090,7 @@ Cmd0B_SetCCT:
 	sts	CCTmode,Reg0
 
 Cmd0B_Reply:
-	rcall	SendIZIReplyAndWait		; Send and wait for IZI-Reply to be transmitted
+	call	SendIZIReplyAndWait		; Send and wait for IZI-Reply to be transmitted
 	call	WriteSettings
 	call	SetDeviceModes
 	call	CalculateMaxCurrent
@@ -4104,7 +4086,7 @@ End_SecondCount:
 	sts	PortTGL_Switch,Reg0		;
 #endif
 
-	rcall	CalculateModes
+;	rcall	CalculateModes
 
 	clr	Reg0
 
@@ -4163,7 +4145,126 @@ SetStatus:
 	or	Reg2,Reg0				; Add Channel bits
 	sts	StatusByte,Reg2			;
 
+;* ------------------------------------------------------------------------
+;*  Control Timeout:
+;* ------------------------------------------------------------------------
+
+	lds	Reg0,ControlTimeout
+	tst	Reg0
+	brne	Do_ControlTimeout
+	rjmp	End_ControlTimeout
+
+Do_ControlTimeout:
+	lds	Reg1,ControlMode
+	cp	Reg1,FF
+	brne	DoControlTimeout
+
+	lds	Reg2,ControlChannel
+	lds	Reg1,ControlChannel_
+
+	sub	Reg1,Reg2
+	brcs	ControlTimeout_
+
+	cpi	Reg1,2
+	brcs	DoControlTimeout
+
+	sts	ControlChannel_,Reg2
+	ldi	Reg0,Control_Timeout
+	sts	ControlTimeout,Reg0
+	
+	rjmp	End_ControlTimeout
+
+ControlTimeout_:
+	com	Reg1
+	cpi	Reg1,1
+	brcs	DoControlTimeout
+
+	sts	ControlChannel_,Reg2
+	ldi	Reg0,Control_Timeout
+	sts	ControlTimeout,Reg0
+	
+	rjmp	End_ControlTimeout
+
+DoControlTimeout:
+	dec	Reg0
+	sts	ControlTimeout,Reg0
+	brne	End_ControlTimeout
+
+	lds	Reg0,ControlMode_
+	lds	Reg1,ControlMode
+	sts	ControlMode,Reg0
+
+	cp	Reg0,Reg1
+	breq	End_ControlTimeout
+
+	lds	Reg1,Ch1_DmxH		; Get latest DMX Dimming value
+	lds	Reg0,Ch1_DmxL		;
+	sts	DIM_Ch1_Filt_H,Reg1		; set current filter output
+	sts	DIM_Ch1_Filt_L,Reg0		;
+
+	lds	Reg1,Ch2_DmxH		; Get latest DMX Dimming value
+	lds	Reg0,Ch2_DmxL		;
+	sts	DIM_Ch2_Filt_H,Reg1		; set current filter output
+	sts	DIM_Ch2_Filt_L,Reg0		;
+
+	lds	Reg1,Ch3_DmxH		; Get latest DMX Dimming value
+	lds	Reg0,Ch3_DmxL		;
+	sts	DIM_Ch3_Filt_H,Reg1		; set current filter output
+	sts	DIM_Ch3_Filt_L,Reg0		;
+
+	lds	Reg1,Ch4_DmxH		; Get latest DMX Dimming value
+	lds	Reg0,Ch4_DmxL		;
+	sts	DIM_Ch4_Filt_H,Reg1		; set current filter output
+	sts	DIM_Ch4_Filt_L,Reg0		;
+
+	ldi	Reg1,10			; Increase Filterspeed every 100ms
+	ldi	Reg0,40			; Count 40 -> 0
+	sts	SwitchFilter1,Reg1
+	sts	SwitchFilter0,Reg0
+
+End_ControlTimeout:
+
+;* ------------------------------------------------------------------------
+;*  Dynamic Mode Switch Filter:
+;* ------------------------------------------------------------------------
+
+	clr	Reg2
+
+	lds	Reg0,SwitchFilter0
+	tst	Reg0
+	breq	Set_Filterspeed
+
+	lds	Reg1,SwitchFilter1
+	dec	Reg1
+	sts	SwitchFilter1,Reg1
+	brne	Calculate_Filterspeed
+
+	ldi	Reg1,10
+	sts	SwitchFilter1,Reg1
+
+	dec	Reg0
+	sts	SwitchFilter0,Reg0
+	brne	Calculate_Filterspeed
+
+	sts	SwitchFilter1,Zero
+
+Calculate_Filterspeed:
+	ldi	Reg2,5			; Filter speed
+	cpi	Reg0,16
+	brcc	Set_Filterspeed
+
+	mov	Reg2,Reg0
+	lsr	Reg2
+	lsr	Reg2
+	inc	Reg2
+
+Set_Filterspeed:
+	sts	Filterspeed,Reg2
+
+End_SwitchTimeout:
+	rcall	CalculateModes
 	call	CalculateDIM
+	call	DynamicModeFilter
 	call	CalculateAdjustments
 	call	CalculatePWM
 
@@ -4184,6 +4285,8 @@ SetStatus:
 
 	sbrs	F_Parallel,Parallel
 	rjmp	End_TimerSynchronisation
+
+	cli
 
 	lds	Reg2,TCD0_CNT
 	lds	Reg3,TCD0_CNT+1
@@ -4221,7 +4324,7 @@ Sync1_Ok:
 
 	lds	Reg2,NrOutputs
 	cpi	Reg2,2
-	brcs	End_TimerSynchronisation
+	brcs	End_TimerSynchronisation_
 
 	lds	Reg0,TCD1_CNT
 	lds	Reg1,TCD1_CNT+1
@@ -4256,6 +4359,9 @@ Sync2:
 	sts	TCD1_CTRLA,Reg0		;
 	sts	TCC0_CTRLA,Reg0		;
 Sync2_Ok:
+
+End_TimerSynchronisation_:
+	sei
 
 End_TimerSynchronisation:
 
@@ -4631,66 +4737,6 @@ End_SOTimeout:
 	sts	DIM_Ch4_Filt_L,Zero		;
 
 End_TestModeTimeout:
-
-;* ------------------------------------------------------------------------
-;*  Control Timeout:
-;* ------------------------------------------------------------------------
-
-	lds	Reg0,ControlTimeout
-	tst	Reg0
-	breq	End_ControlTimeout
-
-	lds	Reg1,ControlMode
-	cp	Reg1,FF
-	brne	DoControlTimeout
-
-	lds	Reg2,ControlChannel
-	lds	Reg1,ControlChannel_
-
-	sub	Reg1,Reg2
-	brcs	ControlTimeout_
-
-	cpi	Reg1,2
-	brcs	DoControlTimeout
-
-	sts	ControlChannel_,Reg2
-	ldi	Reg0,Control_Timeout
-	sts	ControlTimeout,Reg0
-	
-	rjmp	End_ControlTimeout
-
-ControlTimeout_:
-	com	Reg1
-	cpi	Reg1,1
-	brcs	DoControlTimeout
-
-	sts	ControlChannel_,Reg2
-	ldi	Reg0,Control_Timeout
-	sts	ControlTimeout,Reg0
-	
-	rjmp	End_ControlTimeout
-
-DoControlTimeout:
-	dec	Reg0
-	sts	ControlTimeout,Reg0
-	brne	End_ControlTimeout
-
-	lds	Reg0,ControlMode_
-	lds	Reg1,ControlMode
-	sts	ControlMode,Reg0
-
-	cp	Reg0,Reg1
-	breq	End_ControlTimeout
-
-	sts	DIM_Ch1_Filt_H,Zero		; Clear all Filter outputs
-	sts	DIM_Ch1_Filt_L,Zero		;
-	sts	DIM_Ch2_Filt_H,Zero		;
-	sts	DIM_Ch2_Filt_L,Zero		;
-	sts	DIM_Ch3_Filt_H,Zero		;
-	sts	DIM_Ch3_Filt_L,Zero		;
-	sts	DIM_Ch4_Filt_H,Zero		;
-	sts	DIM_Ch4_Filt_L,Zero		;
-End_ControlTimeout:
 
 ;* ------------------------------------------------------------------------
 ;*  UpdateEmitter Timeout:
@@ -6716,7 +6762,7 @@ Mode_M5_TrueTW_Identify:
 	lds	Reg0,EmitterCCT4000
 	sts	Ch2_DmxH,Reg0
 	sts	Ch2_DmxL,Reg0
-	
+
 	ret
 
 ;* ------------------------------------------------------------------------
@@ -6821,6 +6867,15 @@ Mode_M5_MRGBW_Identify:
 	sts	Ch4_DmxH,Reg1
 	sts	Ch4_DmxL,Reg1
 
+	sts	Ch1_DmxH,Zero
+	sts	Ch1_DmxL,Zero
+
+	sts	Ch2_DmxH,Zero
+	sts	Ch2_DmxL,Zero
+
+	sts	Ch3_DmxH,Zero
+	sts	Ch3_DmxL,Zero
+
 	ret
 
 No_Mode_M5:
@@ -6897,7 +6952,7 @@ Mode_M6_TrueWD:
 	brcs	Mode_M6_TrueWD____
 
 	sts	ControlTimeout,Zero
-	sts	ControlMode,Reg0
+	sts	ControlMode,Zero
 
 Mode_M6_TrueWD____:
 	lds	Reg0,ControlMode
@@ -7132,7 +7187,7 @@ Mode_M6_MRGBWwait:
 	ldi	zl,1
 	cpse	Reg0,zl
 	rjmp	Mode_M6_TrueWD_
-	rjmp	Mode_M6_TrueTW__
+	rjmp	Mode_M6_TrueTW_
 
 Mode_M6_MRGBW__:
 	sbrs	F_TunableMode,TunableMode	; Clear TunableMode
@@ -7227,6 +7282,15 @@ Mode_M6_MRGBW_Identify:
 	sts	Ch4_DmxH,Reg1
 	sts	Ch4_DmxL,Reg1
 
+	sts	Ch1_DmxH,Zero
+	sts	Ch1_DmxL,Zero
+
+	sts	Ch2_DmxH,Zero
+	sts	Ch2_DmxL,Zero
+
+	sts	Ch3_DmxH,Zero
+	sts	Ch3_DmxL,Zero
+
 End_Mode_M6_MRGBW:	
 	ret
 No_Mode_M6:
@@ -7304,7 +7368,7 @@ Mode_M7_TrueWD:
 	brcs	Mode_M7_TrueWD___
 
 	sts	ControlTimeout,Zero
-	sts	ControlMode,Reg0
+	sts	ControlMode,Zero
 
 Mode_M7_TrueWD___:
 	lds	Reg0,ControlMode
@@ -7632,6 +7696,15 @@ Mode_M7_MRGBW_Identify:
 	sts	Ch4_DmxH,Reg1
 	sts	Ch4_DmxL,Reg1
 
+	sts	Ch1_DmxH,Zero
+	sts	Ch1_DmxL,Zero
+
+	sts	Ch2_DmxH,Zero
+	sts	Ch2_DmxL,Zero
+
+	sts	Ch3_DmxH,Zero
+	sts	Ch3_DmxL,Zero
+
 End_Mode_M7_MRGBW:	
 	ret
 
@@ -7876,8 +7949,6 @@ END_TWChangeOver:
 	lds	Reg0,DIM_Ch2_Filt_L
 	call	InterpolateColor
 
-
-	
 	call	Mul_16x16
 	sts	Ch4_DimH,Reg3
 	sts	Ch4_DimL,Reg2
@@ -7981,6 +8052,73 @@ PositiveSlope:
 	ret
 
 ;* ------------------------------------------------------------------------
+;*  Function  :DynamicModeFilter
+;*  Purpose   :Filter output PWM during Dynamic Mode Switching
+;*  Arguments :Ch1_DimH/L etc..
+;*  Uses      :-
+;*  Returns   :DynFilt_Ch1_H/L, Ch1_Dim_H/L etc..
+;* ------------------------------------------------------------------------
+
+DynamicModeFilter:
+	lds	zh,Ch1_DimH			; Get latest DMX Dimming value
+	lds	zl,Ch1_DimL			;
+	lds	Reg1,DynFilt_Ch1_H		; Get current filter output
+	lds	Reg0,DynFilt_Ch1_L		;
+	lds	Reg2,Filterspeed		; Get Filter TimeConstant
+	call	Filter_LP			;
+	sts	DynFilt_Ch1_H,Reg1		; Store 16bit Filter output
+	sts	DynFilt_Ch1_L,Reg0		;
+	sts	Ch1_Dim_H,Reg1		;
+	sts	Ch1_Dim_L,Reg0		;
+
+	lds	zh,Ch2_DimH			; Get latest DMX Dimming value
+	lds	zl,Ch2_DimL			;
+	lds	Reg1,DynFilt_Ch2_H		; Get current filter output
+	lds	Reg0,DynFilt_Ch2_L		;
+	lds	Reg2,Filterspeed		; Get Filter TimeConstant
+	call	Filter_LP			;
+	sts	DynFilt_Ch2_H,Reg1		; Store 16bit Filter output
+	sts	DynFilt_Ch2_L,Reg0		;
+	sts	Ch2_Dim_H,Reg1		;
+	sts	Ch2_Dim_L,Reg0		;
+
+	lds	zh,Ch3_DimH			; Get latest DMX Dimming value
+	lds	zl,Ch3_DimL			;
+	lds	Reg1,DynFilt_Ch3_H		; Get current filter output
+	lds	Reg0,DynFilt_Ch3_L		;
+	lds	Reg2,Filterspeed		; Get Filter TimeConstant
+	call	Filter_LP			;
+	sts	DynFilt_Ch3_H,Reg1		; Store 16bit Filter output
+	sts	DynFilt_Ch3_L,Reg0		;
+	sts	Ch3_Dim_H,Reg1		;
+	sts	Ch3_Dim_L,Reg0		;
+
+	lds	zh,Ch4_DimH			; Get latest DMX Dimming value
+	lds	zl,Ch4_DimL			;
+	lds	Reg1,DynFilt_Ch4_H		; Get current filter output
+	lds	Reg0,DynFilt_Ch4_L		;
+	lds	Reg2,Filterspeed		; Get Filter TimeConstant
+	call	Filter_LP			;
+	sts	DynFilt_Ch4_H,Reg1		; Store 16bit Filter output
+	sts	DynFilt_Ch4_L,Reg0		;
+	sts	Ch4_Dim_H,Reg1		;
+	sts	Ch4_Dim_L,Reg0		;
+
+	lds	zh,Master_DimH		; Get latest DMX Dimming value
+	lds	zl,Master_DimL		;
+	lds	Reg1,DynFilt_Master_H		; Get current filter output
+	lds	Reg0,DynFilt_Master_L		;
+	lds	Reg2,Filterspeed		; Get Filter TimeConstant
+	call	Filter_LP			;
+	sts	DynFilt_Master_H,Reg1		; Store 16bit Filter output
+	sts	DynFilt_Master_L,Reg0		;
+	sts	Master_Dim_H,Reg1		;
+	sts	Master_Dim_L,Reg0		;
+
+End_DynamicModeFilter:
+	ret
+
+;* ------------------------------------------------------------------------
 ;*  Function  :CalculateAdjustments
 ;*  Purpose   :
 ;*  Arguments :-
@@ -8000,45 +8138,45 @@ CalculateAdjustments:
 	lds	Reg5,TempDeratingH
 	lds	Reg4,TempDeratingL
 
-	lds	Reg3,Ch1_DimH		; Get Ch1 Filter Output
-	lds	Reg2,Ch1_DimL		;
+	lds	Reg3,Ch1_Dim_H		; Get Ch1 Filter Output
+	lds	Reg2,Ch1_Dim_L		;
 	cpse	Reg5,FF
 	rjmp	Ch1_TempDerating
 	cpse	Reg4,FF
 Ch1_TempDerating:
 	call	Mul_16x16
-	sts	Ch1_DimH,Reg3
-	sts	Ch1_DimL,Reg2
+	sts	Ch1_Dim_H,Reg3
+	sts	Ch1_Dim_L,Reg2
 
-	lds	Reg3,Ch2_DimH		; Get Ch2 Filter Output
-	lds	Reg2,Ch2_DimL		;
+	lds	Reg3,Ch2_Dim_H		; Get Ch2 Filter Output
+	lds	Reg2,Ch2_Dim_L		;
 	cpse	Reg5,FF
 	rjmp	Ch2_TempDerating
 	cpse	Reg4,FF
 Ch2_TempDerating:
 	call	Mul_16x16
-	sts	Ch2_DimH,Reg3
-	sts	Ch2_DimL,Reg2
+	sts	Ch2_Dim_H,Reg3
+	sts	Ch2_Dim_L,Reg2
 
-	lds	Reg3,Ch3_DimH		; Get Ch3 Filter Output
-	lds	Reg2,Ch3_DimL		;
+	lds	Reg3,Ch3_Dim_H		; Get Ch3 Filter Output
+	lds	Reg2,Ch3_Dim_L		;
 	cpse	Reg5,FF
 	rjmp	Ch3_TempDerating
 	cpse	Reg4,FF
 Ch3_TempDerating:
 	call	Mul_16x16
-	sts	Ch3_DimH,Reg3
-	sts	Ch3_DimL,Reg2
+	sts	Ch3_Dim_H,Reg3
+	sts	Ch3_Dim_L,Reg2
 
-	lds	Reg3,Ch4_DimH		; Get Ch4 Filter Output
-	lds	Reg2,Ch4_DimL		;
+	lds	Reg3,Ch4_Dim_H		; Get Ch4 Filter Output
+	lds	Reg2,Ch4_Dim_L		;
 	cpse	Reg5,FF
 	rjmp	Ch4_TempDerating
 	cpse	Reg4,FF
 Ch4_TempDerating:
 	call	Mul_16x16
-	sts	Ch4_DimH,Reg3
-	sts	Ch4_DimL,Reg2
+	sts	Ch4_Dim_H,Reg3
+	sts	Ch4_Dim_L,Reg2
 End_TemperatureDerating:
 
 ;* ------------------------------------------------------------------------
@@ -8053,23 +8191,23 @@ End_TemperatureDerating:
 	sbrs	Reg0,ModeNoTempComp
 	rjmp	TempCorrection
 
-	lds	Reg1,Ch1_DimH
-	lds	Reg0,Ch1_DimL
+	lds	Reg1,Ch1_Dim_H
+	lds	Reg0,Ch1_Dim_L
 	sts	Ch1_PwmH,Reg1
 	sts	Ch1_PwmL,Reg0
 
-	lds	Reg1,Ch2_DimH
-	lds	Reg0,Ch2_DimL
+	lds	Reg1,Ch2_Dim_H
+	lds	Reg0,Ch2_Dim_L
 	sts	Ch2_PwmH,Reg1
 	sts	Ch2_PwmL,Reg0
 
-	lds	Reg1,Ch3_DimH
-	lds	Reg0,Ch3_DimL
+	lds	Reg1,Ch3_Dim_H
+	lds	Reg0,Ch3_Dim_L
 	sts	Ch3_PwmH,Reg1
 	sts	Ch3_PwmL,Reg0
 
-	lds	Reg1,Ch4_DimH
-	lds	Reg0,Ch4_DimL
+	lds	Reg1,Ch4_Dim_H
+	lds	Reg0,Ch4_Dim_L
 	sts	Ch4_PwmH,Reg1
 	sts	Ch4_PwmL,Reg0
 
@@ -8109,8 +8247,8 @@ TempOk:					; Reg0= Temperature rise above 25degC
 Ch1_NoTjSimulation:
 	push	Reg2			; Reg2= Ch1 Tj rise (degC)
 
-	lds	Reg2,Ch1_DimH		; Get Ch1 DIM value
-	lds	Reg1,Ch1_DimL		;
+	lds	Reg2,Ch1_Dim_H		; Get Ch1 DIM value
+	lds	Reg1,Ch1_Dim_L		;
 
 #ifndef MeasureTWTable
 	lds	Reg0,MaximumOutput_		; Apply MaximumOutput
@@ -8203,9 +8341,9 @@ Ch1_StoreTempCorr:
 	mul	Reg1,Reg2			;
 	mov	Reg2,R1			;
 	mov	Reg1,R0			;
-	rcall	Mul_8x16			;
+	call	Mul_8x16			;
 	lds	Reg0,Ch2_PwmH		;
-	rcall	Mul_8x16			;
+	call	Mul_8x16			;
 	lsr	Reg2			; Divide by 2^20
 	lsr	Reg2			;
 	lsr	Reg2			;
@@ -8213,8 +8351,8 @@ Ch1_StoreTempCorr:
 Ch2_NoTjSimulation:
 	push	Reg2			; Reg2= Ch2 Tj rise (degC)
 
-	lds	Reg2,Ch2_DimH		; Get Ch2 DIM value
-	lds	Reg1,Ch2_DimL		;
+	lds	Reg2,Ch2_Dim_H		; Get Ch2 DIM value
+	lds	Reg1,Ch2_Dim_L		;
 
 #ifndef MeasureTWTable
 	lds	Reg0,MaximumOutput_		; Apply MaximumOutput
@@ -8317,8 +8455,8 @@ Ch2_StoreTempCorr:
 Ch3_NoTjSimulation:
 	push	Reg2			; Reg2= Ch3 Tj rise (degC)
 
-	lds	Reg2,Ch3_DimH		; Get Ch3 DIM value
-	lds	Reg1,Ch3_DimL		;
+	lds	Reg2,Ch3_Dim_H		; Get Ch3 DIM value
+	lds	Reg1,Ch3_Dim_L		;
 
 #ifndef MeasureTWTable
 	lds	Reg0,MaximumOutput_		; Apply MaximumOutput
@@ -8401,8 +8539,8 @@ Ch3_StoreTempCorr:
 ;*  Ch4/White Sensitivity Correction:
 ;* ------------------------------------------------------------------------
 
-	lds	Reg2,Ch4_DimH		; Get Ch4 DIM value
-	lds	Reg1,Ch4_DimL		;
+	lds	Reg2,Ch4_Dim_H		; Get Ch4 DIM value
+	lds	Reg1,Ch4_Dim_L		;
 
 #ifndef MeasureTWTable
 	lds	Reg0,MaximumOutput_		; Apply MaximumOutput
@@ -8540,7 +8678,7 @@ End_TempCorrection:
 ;* ------------------------------------------------------------------------
 ;*  Function  :Calculate_PWM
 ;*  Purpose   :Set DACs & Calculate PWM Compare Values
-;*  Arguments :Master_DimH/L, Ch1_DimH/L, Ch2_DimH/L, Ch3_DimH/L, Ch4_DimH/L
+;*  Arguments :Master_Dim_H/L, Ch1_Dim_H/L, Ch2_Dim_H/L, Ch3_Dim_H/L, Ch4_Dim_H/L
 ;*  Uses      :Reg0, Reg1, Reg2, Reg3, R0, R1
 ;*  Returns   :-
 ;* ------------------------------------------------------------------------
@@ -8553,10 +8691,10 @@ CalculatePWM:
 	sbrs	F_Parallel,Parallel		; Input Channel1 controls Output Channels 1&2
 	rjmp	End_Parallel1		; Input Channel2 controls Output Channels 3&4
 
-	lds	Reg1,Ch2_DimH		;
-	lds	Reg0,Ch2_DimL		; 
-	sts	Ch3_DimH,Reg1		;
-	sts	Ch3_DimL,Reg0		;
+	lds	Reg1,Ch2_Dim_H		;
+	lds	Reg0,Ch2_Dim_L		; 
+	sts	Ch3_Dim_H,Reg1		;
+	sts	Ch3_Dim_L,Reg0		;
 
 	lds	Reg1,Ch2_PwmH		;
 	lds	Reg0,Ch2_PwmL		;
@@ -8863,13 +9001,13 @@ MaxPowerOk1:
 ;* ------------------------------------------------------------------------
 
 Channel1SetDAC:
-	lds	Reg2,Ch1_DimH		; Get DIM value
-	lds	Reg1,Ch1_DimL		; 
+	lds	Reg2,Ch1_Dim_H		; Get DIM value
+	lds	Reg1,Ch1_Dim_L		; 
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
-	lds	Reg2,Master_DimH		;
+	lds	Reg2,Master_Dim_H		;
 	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg1,Master_DimL		;
+	lds	Reg1,Master_Dim_L		;
 
 	lds	Reg0,ModeFlagsL
 	sbrs	F_IdentifyActive,IdentifyActive
@@ -8880,10 +9018,26 @@ Channel1SetDAC:
 	lds	Reg1,XO_DacL
 
 Ch1_SetDAC:
+	lds	Reg0,ModeFlagsL
+	sbrc	Reg0,ModeWDled
+	rjmp	Ch1_SetDACWD
+
 	lds	Reg0,MaxCurrent
 	subi	Reg0,DacMinimumHF
 	rcall	Mul_8x16
 	subi	Reg2,(256-DacMinimumHF)
+
+	rjmp	Ch1_SetDAC_
+
+Ch1_SetDACWD:
+	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
+	rcall	Mul_8x16			;
+
+	ldi	Reg0,DacMinimumWD		; Get min DAC Setting for HF Switching
+	cp	Reg2,Reg0			; Clip to Minimum value
+	brcc	Ch1_SetDAC_			;
+	mov	Reg2,Reg0			; Reg2:Reg1= DAC Setting
+	clr	Reg1			;
 
 Ch1_SetDAC_:
 #ifdef MeasureTWTable
@@ -8976,9 +9130,9 @@ Ch1_CalculatePWM:
 	lds	Reg2,Ch1_PwmL
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
-	lds	Reg3,Master_DimH		;
+	lds	Reg3,Master_Dim_H		;
 	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg2,Master_DimL		;
+	lds	Reg2,Master_Dim_L		;
 
 	ldi	Reg1,0x1F			; Calculate Slope
 	ldi	Reg0,0xFF			;
@@ -9199,13 +9353,13 @@ Ch3_CalculatePWM:
 ;* ------------------------------------------------------------------------
 
 Channel3SetDAC:
-	lds	Reg2,Ch3_DimH		; Get DIM value
-	lds	Reg1,Ch3_DimL		; 
+	lds	Reg2,Ch3_Dim_H		; Get DIM value
+	lds	Reg1,Ch3_Dim_L		; 
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
-	lds	Reg2,Master_DimH		;
+	lds	Reg2,Master_Dim_H		;
 	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg1,Master_DimL		;
+	lds	Reg1,Master_Dim_L		;
 
 	lds	Reg0,ModeFlagsL
 	sbrs	F_IdentifyActive,IdentifyActive
@@ -9216,10 +9370,26 @@ Channel3SetDAC:
 	lds	Reg1,XO_DacL
 
 Ch3_SetDAC:
+	lds	Reg0,ModeFlagsL
+	sbrc	Reg0,ModeWDled
+	rjmp	Ch3_SetDACWD
+
 	lds	Reg0,MaxCurrent
 	subi	Reg0,DacMinimumHF
 	rcall	Mul_8x16
 	subi	Reg2,(256-DacMinimumHF)
+
+	rjmp	Ch3_SetDAC_
+
+Ch3_SetDACWD:
+	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
+	rcall	Mul_8x16			;
+
+	ldi	Reg0,DacMinimumWD		; Get min DAC Setting for HF Switching
+	cp	Reg2,Reg0			; Clip to Minimum value
+	brcc	Ch3_SetDAC_			;
+	mov	Reg2,Reg0			; Reg2:Reg1= DAC Setting
+	clr	Reg1			;
 
 Ch3_SetDAC_:
 #ifdef MeasureTWTable
@@ -9310,9 +9480,9 @@ Ch3_EndSetComp:
 	lds	Reg2,Ch3_PwmL
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
-	lds	Reg3,Master_DimH		;
+	lds	Reg3,Master_Dim_H		;
 	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg2,Master_DimL		;
+	lds	Reg2,Master_Dim_L		;
 
 	ldi	Reg1,0x1F			; Calculate Slope
 	ldi	Reg0,0xFF			;
@@ -9540,30 +9710,28 @@ Parallel2:
 	bst	F_EnableHFim1,EnableHFim1	;
 	bld	F_EnableHFim2,EnableHFim2	;
 
-	clr	Reg0			; Copy Pin EN_PWM Ch1 -> Ch2
-	lds	Reg1,PIN_PWM1En_SET		;
-	sbrc	Reg1,PIN_PWM1_EN		;
+	lds	Reg1,PIN_PWM1En_SET		; Copy Pin EN_PWM Ch1 -> Ch2
 	ldi	Reg0,(1<<PIN_PWM2_ENa)		;
 	sbrc	F_PCB_V03,PCB_V03		;
 	ldi	Reg0,(1<<PIN_PWM2_ENb)		;
+	sbrs	Reg1,PIN_PWM1_EN		;
+	clr	Reg0			;
 	sts	PIN_PWM2En_SET,Reg0		;
 
-	clr	Reg0			; Copy Pin EN_PWM Ch1 -> Ch2
-	lds	Reg1,PIN_PWM1En_CLR		;
-	sbrc	Reg1,PIN_PWM1_EN		;
+	lds	Reg1,PIN_PWM1En_CLR		; Copy Pin EN_PWM Ch1 -> Ch2
 	ldi	Reg0,(1<<PIN_PWM2_ENa)		;
 	sbrc	F_PCB_V03,PCB_V03		;
 	ldi	Reg0,(1<<PIN_PWM2_ENb)		;
+	sbrs	Reg1,PIN_PWM1_EN		;
+	clr	Reg0			;
 	sts	PIN_PWM2En_CLR,Reg0		;
 
-	clr	Reg0			; Copy Pin PWM Ch1 -> Ch2
-	lds	Reg1,PortIN_PWM1		;
-	sbrc	Reg1,PIN_PWM1		;
+	lds	Reg1,PortIN_PWM1		; Copy Pin PWM Ch1 -> Ch2
 	ldi	Reg0,(1<<PIN_PWM2)		;
-	sbrs	F_PCB_V03,PCB_V03		;
-	sts	PortSET_PWM2_ENa,Reg0		;
-	sbrc	F_PCB_V03,PCB_V03		;
-	sts	PortSET_PWM2_ENb,Reg0		;
+	sbrc	Reg1,PIN_PWM1		;
+	sts	PortSET_PWM2,Reg0		;
+	sbrs	Reg1,PIN_PWM1		;
+	sts	PortCLR_PWM2,Reg0		;
 
 	lds	Reg0,Ch1_CC			; Copy TimerCompares Ch1 -> Ch2
 	lds	Reg1,Ch2_CC			;
@@ -9571,13 +9739,13 @@ Parallel2:
 	bld	Reg1,Ch2_CC_bp		;	
 	sts	Ch2_CC,Reg1			;
 
-	ldi	zh,high(Ch1_PWM_Table)		; Copy PWM Ch1 -> Ch2
-	ldi	zl,low(Ch1_PWM_Table)		;
-	ldi	yh,high(Ch2_PWM_Table)		;
-	ldi	yl,low(Ch2_PWM_Table)		;
-	ldi	Reg1,high(16*10)		;
-	ldi	Reg0,low(16*10)		;
-	call	BufferCopy			;
+;	ldi	Reg1,(1<<PIN_PWM2)		; Pin PWM low
+;	sts	PortSET_PWM2,Reg1		; (inverted)
+
+;	lds	Reg0,Ch2_CC
+;	cbr	Reg0,(1<<Ch2_CC_bp)		; Disable PWM Output Compare
+;	sts	Ch2_CC,Reg0			; Save CompareChannel Register
+
 
 	lds	Reg0,NrOutputs
 	cpi	Reg0,2
@@ -9599,50 +9767,46 @@ Parallel2_:
 	bst	F_EnableHFim3,EnableHFim3	;
 	bld	F_EnableHFim4,EnableHFim4	;
 
-	clr	Reg0			; Copy Pin EN_PWM Ch3-> Ch4
-	lds	Reg1,PIN_PWM3En_SET		;
-	sbrc	Reg1,PIN_PWM3_ENa		;
+
+	lds	Reg1,PIN_PWM3En_SET		; Copy Pin EN_PWM Ch3-> Ch4
 	ldi	Reg0,(1<<PIN_PWM4_ENa)		;
-	sts	PIN_PWM4En_SET,Reg0		;
-	clr	Reg0			;
-	sbrc	Reg1,PIN_PWM3_ENb		;
-	ldi	Reg0,(1<<PIN_PWM4_ENb)		;
 	sbrc	F_PCB_V03,PCB_V03		;
+	ldi	Reg0,(1<<PIN_PWM4_ENb)		;
+	bst	Reg1,PIN_PWM3_ENa		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	bst	Reg1,PIN_PWM3_ENb		;
+
+	brts	Parallel2__
+	clr	Reg0
+Parallel2__:
 	sts	PIN_PWM4En_SET,Reg0		;
 
-	clr	Reg0			; Copy Pin EN_PWM Ch3 -> Ch4
-	lds	Reg1,PIN_PWM3En_CLR		;
-	sbrc	Reg1,PIN_PWM3_ENa		;
+
+	lds	Reg1,PIN_PWM3En_CLR		; Copy Pin EN_PWM Ch3 -> Ch4
 	ldi	Reg0,(1<<PIN_PWM4_ENa)		;
-	sts	PIN_PWM4En_CLR,Reg0		;
-	clr	Reg0			;
-	sbrc	Reg1,PIN_PWM3_ENb		;
-	ldi	Reg0,(1<<PIN_PWM4_ENb)		;
 	sbrc	F_PCB_V03,PCB_V03		;
+	ldi	Reg0,(1<<PIN_PWM4_ENb)		;
+	bst	Reg1,PIN_PWM3_ENa		;
+	sbrc	F_PCB_V03,PCB_V03		;
+	bst	Reg1,PIN_PWM3_ENb		;
+
+	brts	Parallel2___
+	clr	Reg0
+Parallel2___:
 	sts	PIN_PWM4En_CLR,Reg0		;
 
-	clr	Reg0			; Copy Pin PWM Ch3 -> Ch4
-	lds	Reg1,PortIN_PWM3		;
-	sbrc	Reg1,PIN_PWM3		;
+	lds	Reg1,PortIN_PWM3		; Copy Pin PWM Ch3 -> Ch4
 	ldi	Reg0,(1<<PIN_PWM4)		;
-	sbrs	F_PCB_V03,PCB_V03		;
-	sts	PortSET_PWM4_ENa,Reg0		;
-	sbrc	F_PCB_V03,PCB_V03		;
-	sts	PortSET_PWM4_ENb,Reg0		;
+	sbrc	Reg1,PIN_PWM3		;
+	sts	PortSET_PWM4,Reg0		;
+	sbrs	Reg1,PIN_PWM3		;
+	sts	PortCLR_PWM4,Reg0		;
 
 	lds	Reg0,Ch3_CC			; Copy TimerCompares Ch3 -> Ch4
 	lds	Reg1,Ch4_CC			;
 	bst	Reg0,Ch3_CC_bp		;
 	bld	Reg1,Ch4_CC_bp		;	
 	sts	Ch4_CC,Reg1			;
-
-	ldi	zh,high(Ch3_PWM_Table)		; Copy PWM Ch3 -> Ch4
-	ldi	zl,low(Ch3_PWM_Table)		;
-	ldi	yh,high(Ch4_PWM_Table)		;
-	ldi	yl,low(Ch4_PWM_Table)		;
-	ldi	Reg1,high(16*10)		;
-	ldi	Reg0,low(16*10)		;
-	call	BufferCopy			;
 
 End_Parallel2_:
 	cbr	F_PWMLock,(1<<PWMLock)		; Clear Flag: PWMLock	
@@ -9664,13 +9828,13 @@ Ch2_CalculatePWM:
 ;* ------------------------------------------------------------------------
 
 Channel2SetDAC:
-	lds	Reg2,Ch2_DimH		; Get DIM value
-	lds	Reg1,Ch2_DimL		; 
+	lds	Reg2,Ch2_Dim_H		; Get DIM value
+	lds	Reg1,Ch2_Dim_L		; 
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
-	lds	Reg2,Master_DimH		;
+	lds	Reg2,Master_Dim_H		;
 	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg1,Master_DimL		;
+	lds	Reg1,Master_Dim_L		;
 
 	lds	Reg0,ModeFlagsL
 	sbrs	F_IdentifyActive,IdentifyActive
@@ -9681,10 +9845,26 @@ Channel2SetDAC:
 	lds	Reg1,XO_DacL
 
 Ch2_SetDAC:
+	lds	Reg0,ModeFlagsL
+	sbrc	Reg0,ModeWDled
+	rjmp	Ch2_SetDACWD
+
 	lds	Reg0,MaxCurrent
 	subi	Reg0,DacMinimumHF
 	rcall	Mul_8x16
 	subi	Reg2,(256-DacMinimumHF)
+
+	rjmp	Ch2_SetDAC_
+
+Ch2_SetDACWD:
+	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
+	rcall	Mul_8x16			;
+
+	ldi	Reg0,DacMinimumWD		; Get min DAC Setting for HF Switching
+	cp	Reg2,Reg0			; Clip to Minimum value
+	brcc	Ch2_SetDAC_			;
+	mov	Reg2,Reg0			; Reg2:Reg1= DAC Setting
+	clr	Reg1			;
 
 Ch2_SetDAC_:
 #ifdef MeasureTWTable
@@ -9775,9 +9955,9 @@ Ch2_EndSetComp:
 	lds	Reg2,Ch2_PwmL
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
-	lds	Reg3,Master_DimH		;
+	lds	Reg3,Master_Dim_H		;
 	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg2,Master_DimL		;
+	lds	Reg2,Master_Dim_L		;
 
 	ldi	Reg1,0x1F			; Calculate Slope
 	ldi	Reg0,0xFF			;
@@ -10000,13 +10180,13 @@ Ch4_CalculatePWM:
 ;* ------------------------------------------------------------------------
 
 Channel4SetDAC:
-	lds	Reg2,Ch4_DimH		; Get DIM value
-	lds	Reg1,Ch4_DimL		; 
+	lds	Reg2,Ch4_Dim_H		; Get DIM value
+	lds	Reg1,Ch4_Dim_L		; 
 
 	sbrc	F_TunableMode,TunableMode	; Get filtered DMX Level
-	lds	Reg2,Master_DimH		;
+	lds	Reg2,Master_Dim_H		;
 	sbrc	F_TunableMode,TunableMode	;
-	lds	Reg1,Master_DimL		;
+	lds	Reg1,Master_Dim_L		;
 
 	lds	Reg0,ModeFlagsL
 	sbrs	F_IdentifyActive,IdentifyActive
@@ -10017,10 +10197,26 @@ Channel4SetDAC:
 	lds	Reg1,XO_DacL
 
 Ch4_SetDAC:
+	lds	Reg0,ModeFlagsL
+	sbrc	Reg0,ModeWDled
+	rjmp	Ch4_SetDACWD
+
 	lds	Reg0,MaxCurrent
 	subi	Reg0,DacMinimumHF
 	rcall	Mul_8x16
 	subi	Reg2,(256-DacMinimumHF)
+
+	rjmp	Ch4_SetDAC_
+
+Ch4_SetDACWD:
+	lds	Reg0,MaxCurrent		; Get DAC MaxCurrent 
+	rcall	Mul_8x16			;
+
+	ldi	Reg0,DacMinimumWD		; Get min DAC Setting for HF Switching
+	cp	Reg2,Reg0			; Clip to Minimum value
+	brcc	Ch4_SetDAC_			;
+	mov	Reg2,Reg0			; Reg2:Reg1= DAC Setting
+	clr	Reg1			;
 
 Ch4_SetDAC_:
 #ifdef MeasureTWTable
@@ -10111,8 +10307,8 @@ Ch4_EndSetComp:
 	rjmp	Ch4_Period_RGBW
 
 Ch4_Period_TW:
-	lds	Reg3,Master_DimH		;
-	lds	Reg2,Master_DimL		;
+	lds	Reg3,Master_Dim_H		;
+	lds	Reg2,Master_Dim_L		;
 
 	ldi	Reg1,27			; Calculate Slope
 	ldi	Reg0,0			;
@@ -10527,6 +10723,13 @@ END_Set_DAC:
 ;*  Returns   :Reg1:Reg0= New Filter state
 ;* ------------------------------------------------------------------------
 Filter_LP:
+	cpse	Reg2,Zero
+	rjmp	Filter_LP_
+
+	movw	Reg1:Reg0,zh:zl
+	ret
+
+Filter_LP_:
 	sub	zl,Reg0			; Compare them
 	sbc	zh,Reg1			;
 	breq	END_Filter_LP		; Stop if filter output stable
@@ -11302,7 +11505,7 @@ Init_TimerD0:				; TimerD0 is used for PWM1
 
 	sbrc	F_Parallel,Parallel
 	rjmp	Init_TimerC1
-
+	
 	lds	Reg2,NrOutputs
 	cpi	Reg2,2
 	brcc	Init_TimerC1
@@ -11320,7 +11523,7 @@ Init_TimerC1:				; TimerC1 is used for PWM2
 
 	sts	TCC1_CNT,Zero		; Reset Timer Counter Register 
 	sts	TCC1_CNT+1,Zero		; 
-
+	
 	ldi	Reg1,high(INT((PWM_ClockHiRes)/PWM_LowFrequency)); Set PWM Period for Low Frequency
 	ldi	Reg0,low(INT((PWM_ClockHiRes)/PWM_LowFrequency));
 	sts	TCC1_PERBUF,Reg0		;
@@ -11341,19 +11544,20 @@ Init_TimerC1:				; TimerC1 is used for PWM2
 	sts	Ch2_CC,Reg0			; Save CompareChannel Register
 
 	sts	TCC1_CTRLD,Zero		; Clear Event Actions
-
+	
 	lds	Reg0,HIRESC_CTRLA		; Enable HiRes
 	ori	Reg0,HIRES_HREN1_bm		;
 	sts	HIRESC_CTRLA,Reg0		;
-
+	
 	ldi	Reg0,TC1_CCAINTLVL1_bm|TC1_CCBINTLVL1_bm|TC1_CCBINTLVL0_bm
 	sts	TCC1_INTCTRLB,Reg0
-
+	
 	ldi	Reg0,TC_CLKSEL_DIV1_gc		; Load Timer/Counter Control RegisterA with CK/1 clock input
 	sts	TCC1_CTRLA,Reg0		;
+	
 	sbrc	F_Parallel,Parallel		; Start Ch1 Timer at the same Time
 	sts	TCD0_CTRLA,Reg0		;
-	
+
 	ldi	Reg0,3
 	sbrc	F_Parallel,Parallel
 	ldi	Reg0,2
@@ -11787,6 +11991,12 @@ OutputMax:
 	
 	cbr	F_TunableMode,(1<<TunableMode)	; Clear Flag: TunableMode
 
+#ifdef RandomOff
+	rcall	ClearRandom
+#else
+	rcall	SetRandom
+#endif
+
 	lds	Reg0,DeviceMode
 	andi	Reg0,0x0F
 
@@ -11821,7 +12031,7 @@ SetDeviceModes_:
 SetDeviceModes__:
 	dec	Reg0			; Set ModeType
 	sts	ModeType,Reg0		;
-
+	
 	ld	Reg0,y+			; Get Channels
 	mov	Reg1,Reg0			;
 	swap	Reg1			;
@@ -11836,13 +12046,13 @@ SetDeviceModes__:
 	sts	ModeFlagsH,Reg0		;
 	ld	Reg0,y			;
 	sts	ModeFlagsL,Reg0		;
-
+	
 	bst	Reg0,ModeTunable
 	bld	F_TunableMode,TunableMode
-
+	
 	bst	Reg0,ModeParallel
 	bld	F_Parallel,Parallel
-
+	
 ;* ------------------------------------------------------------------------
 ;* Parallel Mode:
 ;* ------------------------------------------------------------------------
@@ -11877,7 +12087,10 @@ SetDeviceModes__:
 
 	lds	Reg0,VfMaxCh1
 	sts	VfMaxCh2,Reg0
+
 SetModes_EndParallel:
+
+	rjmp	End_SetModes
 
 ;* ------------------------------------------------------------------------
 
@@ -11889,7 +12102,6 @@ SetDeviceModes_Old:				; Only for WRGB Types
 	sts	DeviceMode,Reg0
 
 SetDeviceModes_Old_:
-;	rjmp	End_SetModes
 
 ;* ------------------------------------------------------------------------
 ;* Mode M1, Master RGBW:
@@ -12136,6 +12348,108 @@ CalculateCurrent:
 
 	pop	Reg4
 	pop	Reg5
+
+	ret
+
+;* ------------------------------------------------------------------------
+;*  Function  :SetRandom
+;*  Purpose   :-
+;*  Arguments :-
+;*  Uses      :-
+;*  Returns   :-
+;* ------------------------------------------------------------------------
+
+SetRandom:
+	ldi	zh,high(Random_Table*2)
+	ldi	zl,low(Random_Table*2)
+	ldi	yh,high(RandomTable)
+	ldi	yl,low(RandomTable)
+	sts	Tmp_yh,yh
+	sts	Tmp_yl,yl
+
+	ldi	Reg2,48
+RandomTableLoop1:
+	lpm	Reg1,z+
+	lpm	Reg0,z+
+
+	lsr	Reg1
+	ror	Reg0
+	lsr	Reg1
+	ror	Reg0
+	lsr	Reg1
+	ror	Reg0
+	lsr	Reg1
+	ror	Reg0
+
+	st	y+,Reg1
+	st	y+,Reg0
+
+	dec	Reg2
+	brne	RandomTableLoop1
+
+	ldi	yh,high(Ch1_PWM_Table)
+	ldi	yl,low(Ch1_PWM_Table)
+	sts	Ch1_yh,yh
+	sts	Ch1_yl,yl
+
+	ldi	yh,high(Ch2_PWM_Table)
+	ldi	yl,low(Ch2_PWM_Table)
+	sts	Ch2_yh,yh
+	sts	Ch2_yl,yl
+
+	ldi	yh,high(Ch3_PWM_Table)
+	ldi	yl,low(Ch3_PWM_Table)
+	sts	Ch3_yh,yh
+	sts	Ch3_yl,yl
+
+	ldi	yh,high(Ch4_PWM_Table)
+	ldi	yl,low(Ch4_PWM_Table)
+	sts	Ch4_yh,yh
+	sts	Ch4_yl,yl
+
+	ret
+
+;* ------------------------------------------------------------------------
+;*  Function  :ClearRandom
+;*  Purpose   :-
+;*  Arguments :-
+;*  Uses      :-
+;*  Returns   :-
+;* ------------------------------------------------------------------------
+
+ClearRandom:
+	ldi	yh,high(RandomTable)
+	ldi	yl,low(RandomTable)
+	sts	Tmp_yh,yh
+	sts	Tmp_yl,yl
+
+	ldi	Reg2,48
+RandomTableLoop2:
+	st	y+,Zero
+	st	y+,Zero
+
+	dec	Reg2
+	brne	RandomTableLoop2
+
+	ldi	yh,high(Ch1_PWM_Table)
+	ldi	yl,low(Ch1_PWM_Table)
+	sts	Ch1_yh,yh
+	sts	Ch1_yl,yl
+
+	ldi	yh,high(Ch2_PWM_Table)
+	ldi	yl,low(Ch2_PWM_Table)
+	sts	Ch2_yh,yh
+	sts	Ch2_yl,yl
+
+	ldi	yh,high(Ch3_PWM_Table)
+	ldi	yl,low(Ch3_PWM_Table)
+	sts	Ch3_yh,yh
+	sts	Ch3_yl,yl
+
+	ldi	yh,high(Ch4_PWM_Table)
+	ldi	yl,low(Ch4_PWM_Table)
+	sts	Ch4_yh,yh
+	sts	Ch4_yl,yl
 
 	ret
 
@@ -12967,8 +13281,8 @@ ReadTableFromFlash:
 	ldi	yh,high(EmitterType)
 	ldi	yl,low(EmitterType)
 
-	ldi	Reg1,high(64+(4*256)+2+32+32+64+2)		; 64 Settings, 4x256 ColorTable, 2CRC, 32 Monitor, 32 Config, 4*16 Modes, 2 ExtCRC
-	ldi	Reg0,low(64+(4*256)+2+32+32+64+2)
+	ldi	Reg1,high(64+(4*256)+2+32+32+64)		; 64 Settings, 4x256 ColorTable, 2CRC, 32 Monitor, 32 Config, 4*16 Modes, 2 ExtCRC
+	ldi	Reg0,low(64+(4*256)+2+32+32+64)
 
 CopyEmitter:
 	lpm	Reg2,z+
@@ -14651,6 +14965,9 @@ PWM1_SetPWM:
 	lds	yh,Ch1_yh
 	lds	yl,Ch1_yl
 
+	sbrc	F_Parallel,Parallel
+	rjmp	PWM1_SetPWM_Parallel
+
 ;* ------------------------------------------------------------------------
 ;*  Set PWM Period:
 ;* ------------------------------------------------------------------------
@@ -14669,10 +14986,38 @@ PWM1_SetPWM:
 	sts	TCD0_CCBBUF,TmpRegM1		;
 	sts	TCD0_CCBBUF+1,TmpRegM2		;
 
+	rjmp	PWM1_SetPWM_
+
+;* ------------------------------------------------------------------------
+;*  Set PWM Period Parallel:
+;* ------------------------------------------------------------------------
+
+PWM1_SetPWM_Parallel:
+	ld	TmpRegM1,y+			; Set Period Register
+	ld	TmpRegM2,y+			;
+	sts	TCD0_PERBUF,TmpRegM1		;
+	sts	TCD0_PERBUF+1,TmpRegM2		;
+
+	sts	TCC1_PERBUF,TmpRegM1		;
+	sts	TCC1_PERBUF+1,TmpRegM2		;
+
+;* ------------------------------------------------------------------------
+;*  Set En_PWM Parallel:
+;* ------------------------------------------------------------------------
+
+	ld	TmpRegM1,y+			; Set CCB Register
+	ld	TmpRegM2,y+			;
+	sts	TCD0_CCBBUF,TmpRegM1		;
+	sts	TCD0_CCBBUF+1,TmpRegM2		;
+
+	sts	TCC1_CCBBUF,TmpRegM1		;
+	sts	TCC1_CCBBUF+1,TmpRegM2		;
+
 ;* ------------------------------------------------------------------------
 ;*  Set Buck Capacitors for next Cycle & PWM Registers:
 ;* ------------------------------------------------------------------------
 
+PWM1_SetPWM_:
 	sbrs	F_EnableHFim1,EnableHFim1	; Go to HF Immediately
 	rjmp	PWM1
 
@@ -14692,48 +15037,71 @@ PWM1_MF:
 	brcc	PWM1_LF
 
 	lds	TmpRegM1,PWM1_FreqCapsOffMF	; Get Buck Timer Caps Pins On and Off
+	lds	TmpRegM2,PWM1_FreqCapsOnMF	;
 	sts	PWM1_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
-	lds	TmpRegM1,PWM1_FreqCapsOnMF	;
-	sts	PWM1_CapsOn,TmpRegM1		;
+	sts	PWM1_CapsOn,TmpRegM2		;
 
 	adiw	yh:yl,2			; Get PWM Compare
-	ld	TmpRegM1,y+			;
-	ld	TmpRegM2,y+			;
-	adiw	yh:yl,2			;
+
+	sbrs	F_Parallel,Parallel
+	rjmp	End_SetPWM1_
+
+	lds	TmpRegM1,PWM2_FreqCapsOffMF	; Get Buck Timer Caps Pins On and Off for parallel mode
+	lds	TmpRegM2,PWM2_FreqCapsOnMF	;
 
 	rjmp	End_SetPWM1
 
 PWM1_LF:
 	lds	TmpRegM1,PWM1_FreqCapsOffLF	; Get Buck Timer Caps Pins On and Off
+	lds	TmpRegM2,PWM1_FreqCapsOnLF	;
 	sts	PWM1_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
-	lds	TmpRegM1,PWM1_FreqCapsOnLF	;
-	sts	PWM1_CapsOn,TmpRegM1		;
+	sts	PWM1_CapsOn,TmpRegM2		;
 
-	ld	TmpRegM1,y+			;
-	ld	TmpRegM2,y+			;
-	adiw	yh:yl,4			;
+	sbrs	F_Parallel,Parallel
+	rjmp	End_SetPWM1_
+
+	lds	TmpRegM1,PWM2_FreqCapsOffLF	; Get Buck Timer Caps Pins On and Off for parallel mode
+	lds	TmpRegM2,PWM2_FreqCapsOnLF	;
 
 	rjmp	End_SetPWM1
 
 PWM1_HF:
 	lds	TmpRegM1,PWM1_FreqCapsOffHF	; Get Buck Timer Caps Pins On and Off
+	lds	TmpRegM2,PWM1_FreqCapsOnHF	;
 	sts	PWM1_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
-	lds	TmpRegM1,PWM1_FreqCapsOnHF	;
-	sts	PWM1_CapsOn,TmpRegM1		;
+	sts	PWM1_CapsOn,TmpRegM2		;
 
 	adiw	yh:yl,4			; Get PWM Compare
-	ld	TmpRegM1,y+			;
-	ld	TmpRegM2,y+			;
+
+	sbrs	F_Parallel,Parallel
+	rjmp	End_SetPWM1_
+
+	lds	TmpRegM1,PWM2_FreqCapsOffHF	; Get Buck Timer Caps Pins On and Off for parallel mode
+	lds	TmpRegM2,PWM2_FreqCapsOnHF	;
 
 End_SetPWM1:
+	sts	PWM2_CapsOff,TmpRegM1		; Save for parallel mode
+	sts	PWM2_CapsOn,TmpRegM2		;
+
+End_SetPWM1_:
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
 	sts	TCD0_CCABUF,TmpRegM1		;
 	sts	TCD0_CCABUF+1,TmpRegM2		;
 
-;* ------------------------------------------------------------------------
+	sbrc	F_Parallel,Parallel
+	sts	TCC1_CCABUF,TmpRegM1		;
+	sbrc	F_Parallel,Parallel
+	sts	TCC1_CCABUF+1,TmpRegM2		;
 
 	lds	TmpRegM1,Ch1_CC		; Set Compare Channels
 	sts	TCD0_CTRLB,TmpRegM1		;
 
+;* ------------------------------------------------------------------------
+
+	lds	yh,Ch1_yh
+	lds	yl,Ch1_yl
+	adiw	yh:yl,10
 	sts	Ch1_yh,yh
 	sts	Ch1_yl,yl
 
@@ -14773,8 +15141,9 @@ TimerC1_CCA:
 	reti
 
 	in	TmpSRegM,CPU_SREG
-	push	yh
-	push	yl
+
+	lds	TmpRegM1,Ch2_CC		; Set Compare Channels
+	sts	TCC1_CTRLB,TmpRegM1		;
 
 ;* ------------------------------------------------------------------------
 ;*  Set Buck Capacitors:
@@ -14785,9 +15154,15 @@ TimerC1_CCA:
 	lds	TmpRegM1,PWM2_CapsOn		; Switch On selected Buck Timer Caps
 	sts	PortSET_Caps2,TmpRegM1		;
 
+	sbrc	F_Parallel,Parallel
+	rjmp	EndTimerC1_CCA
+
 ;* ------------------------------------------------------------------------
 ;*  PWM for Capacitor Switching:
 ;* ------------------------------------------------------------------------
+
+	push	yh
+	push	yl
 
 	lds	yl,PWM2_Count		; Increment PWM_Counter
 	inc	yl			;
@@ -14924,9 +15299,6 @@ End_SetPWM2:
 
 ;* ------------------------------------------------------------------------
 
-	lds	TmpRegM1,Ch2_CC		; Set Compare Channels
-	sts	TCC1_CTRLB,TmpRegM1		;
-
 	sts	Ch2_yh,yh
 	sts	Ch2_yl,yl
 
@@ -14943,6 +15315,8 @@ PWM2_TableOk:
 
 	pop	yl
 	pop	yh
+
+EndTimerC1_CCA:
 	out	CPU_SREG,TmpSRegM
 
 	reti
@@ -15034,6 +15408,9 @@ PWM3_SetPWM:
 	lds	yh,Ch3_yh
 	lds	yl,Ch3_yl
 
+	sbrc	F_Parallel,Parallel
+	rjmp	PWM3_SetPWM_Parallel
+
 ;* ------------------------------------------------------------------------
 ;*  Set PWM Period:
 ;* ------------------------------------------------------------------------
@@ -15052,10 +15429,38 @@ PWM3_SetPWM:
 	sts	TCD1_CCBBUF,TmpRegM1		;
 	sts	TCD1_CCBBUF+1,TmpRegM2		;
 
+	rjmp	PWM3_SetPWM_
+
+;* ------------------------------------------------------------------------
+;*  Set PWM Period Parallel:
+;* ------------------------------------------------------------------------
+
+PWM3_SetPWM_Parallel:
+	ld	TmpRegM1,y+			; Set Period Register
+	ld	TmpRegM2,y+			;
+	sts	TCD1_PERBUF,TmpRegM1		;
+	sts	TCD1_PERBUF+1,TmpRegM2		;
+	
+	sts	TCC0_PERBUF,TmpRegM1		;
+	sts	TCC0_PERBUF+1,TmpRegM2		;
+
+;* ------------------------------------------------------------------------
+;*  Set En_PWM Parallel:
+;* ------------------------------------------------------------------------
+
+	ld	TmpRegM1,y+			; Set CCB Register
+	ld	TmpRegM2,y+			;
+	sts	TCD1_CCBBUF,TmpRegM1		;
+	sts	TCD1_CCBBUF+1,TmpRegM2		;
+
+	sts	TCC0_CCBBUF,TmpRegM1		;
+	sts	TCC0_CCBBUF+1,TmpRegM2		;
+
 ;* ------------------------------------------------------------------------
 ;*  Set Buck Capacitors for next Cycle & PWM Registers:
 ;* ------------------------------------------------------------------------
 
+PWM3_SetPWM_:
 	sbrs	F_EnableHFim3,EnableHFim3	; Go to HF Immediately
 	rjmp	PWM3
 
@@ -15075,48 +15480,71 @@ PWM3_MF:
 	brcc	PWM3_LF
 
 	lds	TmpRegM1,PWM3_FreqCapsOffMF	; Get Buck Timer Caps Pins On and Off
+	lds	TmpRegM2,PWM3_FreqCapsOnMF	;
 	sts	PWM3_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
-	lds	TmpRegM1,PWM3_FreqCapsOnMF	;
-	sts	PWM3_CapsOn,TmpRegM1		;
+	sts	PWM3_CapsOn,TmpRegM2		;
 
 	adiw	yh:yl,2			; Get PWM Compare
-	ld	TmpRegM1,y+			;
-	ld	TmpRegM2,y+			;
-	adiw	yh:yl,2			;
+
+	sbrs	F_Parallel,Parallel
+	rjmp	End_SetPWM3_
+
+	lds	TmpRegM1,PWM4_FreqCapsOffMF	; Get Buck Timer Caps Pins On and Off for parallel mode
+	lds	TmpRegM2,PWM4_FreqCapsOnMF	;
 
 	rjmp	End_SetPWM3
 
 PWM3_LF:
 	lds	TmpRegM1,PWM3_FreqCapsOffLF	; Get Buck Timer Caps Pins On and Off
+	lds	TmpRegM2,PWM3_FreqCapsOnLF	;
 	sts	PWM3_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
-	lds	TmpRegM1,PWM3_FreqCapsOnLF	;
-	sts	PWM3_CapsOn,TmpRegM1		;
+	sts	PWM3_CapsOn,TmpRegM2		;
 
-	ld	TmpRegM1,y+			;
-	ld	TmpRegM2,y+			;
-	adiw	yh:yl,4			;
+	sbrs	F_Parallel,Parallel
+	rjmp	End_SetPWM3_
+
+	lds	TmpRegM1,PWM4_FreqCapsOffLF	; Get Buck Timer Caps Pins On and Off for parallel mode
+	lds	TmpRegM2,PWM4_FreqCapsOnLF	;
 
 	rjmp	End_SetPWM3
 
 PWM3_HF:
 	lds	TmpRegM1,PWM3_FreqCapsOffHF	; Get Buck Timer Caps Pins On and Off
+	lds	TmpRegM2,PWM3_FreqCapsOnHF	;
 	sts	PWM3_CapsOff,TmpRegM1		; Set Buck Timer Caps for next Cycle
-	lds	TmpRegM1,PWM3_FreqCapsOnHF	;
-	sts	PWM3_CapsOn,TmpRegM1		;
+	sts	PWM3_CapsOn,TmpRegM2		;
 
 	adiw	yh:yl,4			;
-	ld	TmpRegM1,y+			;
-	ld	TmpRegM2,y+			;
+
+	sbrs	F_Parallel,Parallel
+	rjmp	End_SetPWM3_
+
+	lds	TmpRegM1,PWM4_FreqCapsOffHF	; Get Buck Timer Caps Pins On and Off for parallel mode
+	lds	TmpRegM2,PWM4_FreqCapsOnHF	;
 
 End_SetPWM3:
+	sts	PWM4_CapsOff,TmpRegM1		; Save for parallel mode
+	sts	PWM4_CapsOn,TmpRegM2		;
+
+End_SetPWM3_:
+	ld	TmpRegM1,y+			;
+	ld	TmpRegM2,y+			;
 	sts	TCD1_CCABUF,TmpRegM1		;
 	sts	TCD1_CCABUF+1,TmpRegM2		;
 
-;* ------------------------------------------------------------------------
+	sbrc	F_Parallel,Parallel
+	sts	TCC0_CCABUF,TmpRegM1		;
+	sbrc	F_Parallel,Parallel
+	sts	TCC0_CCABUF+1,TmpRegM2		;
 
 	lds	TmpRegM1,Ch3_CC		; Set Compare Channels
 	sts	TCD1_CTRLB,TmpRegM1		;
 
+;* ------------------------------------------------------------------------
+
+	lds	yh,Ch3_yh
+	lds	yl,Ch3_yl
+	adiw	yh:yl,10
 	sts	Ch3_yh,yh
 	sts	Ch3_yl,yl
 
@@ -15156,8 +15584,9 @@ TimerC0_CCA:
 	reti
 
 	in	TmpSRegM,CPU_SREG
-	push	yh
-	push	yl
+
+	lds	TmpRegM1,Ch4_CC		; Set Compare Channels
+	sts	TCC0_CTRLB,TmpRegM1		;
 
 ;* ------------------------------------------------------------------------
 ;*  Set Buck Capacitors:
@@ -15178,9 +15607,15 @@ Ch4_SetCapsb:
 	sts	PortSET_Caps4b,TmpRegM2		;
 Ch4_EndSetCaps:
 
+	sbrc	F_Parallel,Parallel
+	rjmp	EndTimerC0_CCA
+
 ;* ------------------------------------------------------------------------
 ;*  PWM for Capacitor Switching:
 ;* ------------------------------------------------------------------------
+
+	push	yh
+	push	yl
 
 	lds	yl,PWM4_Count		; Increment PWM_Counter
 	inc	yl			;
@@ -15317,9 +15752,6 @@ End_SetPWM4:
 
 ;* ------------------------------------------------------------------------
 
-	lds	TmpRegM1,Ch4_CC		; Set Compare Channels
-	sts	TCC0_CTRLB,TmpRegM1		;
-
 	sts	Ch4_yh,yh
 	sts	Ch4_yl,yl
 
@@ -15336,8 +15768,9 @@ PWM4_TableOk:
 
 	pop	yl
 	pop	yh
-	out	CPU_SREG,TmpSRegM
 
+EndTimerC0_CCA:
+	out	CPU_SREG,TmpSRegM
 	reti
 
 ;* ------------------------------------------------------------------------
@@ -16250,7 +16683,7 @@ WD3000_ConfigTable:
 	.db	0,0,0,0,0,0,0,0			;
 
 WD3000_ModeTable:						
-	.db	0x02,((1-1)<<4|(1-1)),0x00,((1<<ModeParallel)|(1<<ModeNoTempComp)); M1: ModeType2 (M2), 1Channel/1Output, ParallelMode, No TempComp
+	.db	0x02,((1-1)<<4|(1-1)),0x00,((1<<ModeParallel)|(1<<ModeNoTempComp)|(1<<ModeWDled)); M1: ModeType2 (M2), 1Channel/1Output, ParallelMode, No TempComp, WD (Bridgelux) LED
 	.db	0,0,0,0				; No other Modes
 	.db	0,0,0,0				;
 	.db	0,0,0,0				;
