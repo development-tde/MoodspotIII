@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.27 Bootloader V4.3
-;*  File      :	MoodspotIII_V3.27_V4.3.asm
+;*  Version   :	Application V3.28 Bootloader V4.3
+;*  File      :	MoodspotIII_V3.28_V4.3.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=27
+.equ	FW_Minor=28
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -152,6 +152,17 @@
 ;*	channel's present DAC value; the DAC still fades as in V3.26. At both
 ;*	ends this is exactly the V3.26 / V3.17 PWM and current, so nothing
 ;*	jumps. Outside a switch nothing changes (CalculateFade)
+;* V3.28	During a Dynamic mode switch the current of a channel no longer
+;*	fades: it holds the higher of its old and new value (DacHold), as
+;*	the MoodSpot+ keeps one high current for all channels during its
+;*	crossfade. V3.27 swept a leaving channel's DAC from ~239 to 25
+;*	through the LF/MF/HF switching bands, where the real current is not
+;*	proportional to the DAC value (the DAC sets the peak, the ripple per
+;*	band differs), so the faded light still dipped and looked slow. Now
+;*	a leaving channel keeps its current and only its PWM fades, and an
+;*	arriving channel gets its new current at the start, while its PWM is
+;*	still 0: both fade exactly. A channel lit at both ends with a lower
+;*	new current steps to it when the switch ends (light / DAC model)
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -1457,6 +1468,15 @@ Ch4_DacSrcL:.BYTE 1
 FadeActive:	.BYTE 1		; CalculateFade: <> 0 = Dynamic mode switch crossfade running (V3.27)
 FadeDivH:	.BYTE 1		; CalculateFade: present DAC value of the channel, divisor in FadePwm (V3.27)
 FadeDivL:	.BYTE 1		;
+
+Ch1_DacHoldH:.BYTE 1		; Held DAC source per channel during a switch (V3.28)
+Ch1_DacHoldL:.BYTE 1
+Ch2_DacHoldH:.BYTE 1
+Ch2_DacHoldL:.BYTE 1
+Ch3_DacHoldH:.BYTE 1
+Ch3_DacHoldL:.BYTE 1
+Ch4_DacHoldH:.BYTE 1
+Ch4_DacHoldL:.BYTE 1
 
 ;* ------------------------------------------------------------------------
 
@@ -8116,20 +8136,27 @@ PositiveSlope:
 ;*               PWM level ChX_Dim_ = ChX_DimH (after the sensitivity) and DAC
 ;*               source = own level before the sensitivity (TW: Master),
 ;*               derated, as V3.17 (DacSrc_Target)
-;*             During a switch (V3.27) the DAC source of a channel follows its
-;*             steady value through the filter (as V3.26), and the filter also
-;*             runs on its LIGHT = PWM level x DAC value (FadeLight); the PWM
-;*             level is then that filtered light / the channel's present DAC
-;*             value (FadePwm). V3.26 filtered the PWM level instead, so a
+;*             During a switch the DAC source of a channel holds the highest of
+;*             its value before the switch and its steady value since (DacHold,
+;*             V3.28; V3.27 filtered it, V3.26 too), and the filter runs on its
+;*             LIGHT = PWM level x DAC value (FadeLight, V3.27); the PWM level
+;*             is then that filtered light / the held DAC value (FadePwm).
+;*             A leaving channel keeps its current and an arriving one has its
+;*             new current from the start (its PWM is still 0), so their light
+;*             fades exactly, as on the MoodSpot+ (one high current during its
+;*             crossfade); V3.27's fading DAC crossed the LF/MF/HF bands, where
+;*             the current is not proportional to the DAC value. V3.26 filtered the PWM level instead, so a
 ;*             channel's light (PWM x current, both fading) followed the square
 ;*             of the fade: red left TW 1400K -> RGBW Green early (almost
 ;*             linear instead of fast-then-slow as the MoodSpot+) and an
 ;*             arriving channel came in late (a dip at RGBW Red <-> TW 1400K).
-;*             At the start and the end of a switch the PWM level is exactly the
-;*             steady value (light / DAC of the same steady values), so nothing
-;*             jumps, also where the real current is not proportional to the DAC
-;*             value (the DAC sets the peak, the ripple depends on the band); in
-;*             between the PWM level stays between the old and the new level.
+;*             A channel lit at both ends keeps its current if it is the same
+;*             at both ends (TW Master = RGBW red at Master 100%); if it differs,
+;*             the light / DAC model (current proportional to the DAC value) is
+;*             used for it, and it steps a little where that model is off: at
+;*             the start if the new current is higher, at the end if it is
+;*             lower. The PWM level never exceeds 1.0 (the held DAC is never
+;*             lower than any value the filtered light came from).
 ;*             Master: filtered as V3.20 (Tunable PWM period).
 ;*             Parallel: Ch3 DAC source follows Ch2, as the Parallel copy in
 ;*             CalculatePWM. Called after ApplySensBeforeFade, before
@@ -8163,11 +8190,20 @@ CalculateFade:
 	rcall	DacSrc_Target		;
 	sts	Ch1_DacTgtH,zh		;
 	sts	Ch1_DacTgtL,zl		;
-	lds	Reg1,Ch1_DacSrcH		; DAC source follows it through the filter
-	lds	Reg0,Ch1_DacSrcL		;
-	lds	Reg2,Filterspeed		;
-	call	Filter_LP			;
-	sts	Ch1_DacSrcH,Reg1		;
+	lds	Reg1,Ch1_DacHoldH		; Held DAC source (V3.28)
+	lds	Reg0,Ch1_DacHoldL		;
+	lds	Reg2,FadeActive		;
+	tst	Reg2			;
+	breq	Fade1_Hold		; Steady: hold = the steady value
+	cp	Reg0,zl			; Switch: the highest of it and the
+	cpc	Reg1,zh			; steady value, so the current of a
+	brcc	Fade1_Held		; channel does not move during a switch
+Fade1_Hold:
+	movw	Reg1:Reg0,zh:zl		;
+Fade1_Held:
+	sts	Ch1_DacHoldH,Reg1		;
+	sts	Ch1_DacHoldL,Reg0		;
+	sts	Ch1_DacSrcH,Reg1		; DAC source = held value
 	sts	Ch1_DacSrcL,Reg0		;
 	mov	Reg2,Reg1			; Its DAC value: the divisor during a switch
 	mov	Reg1,Reg0			;
@@ -8202,11 +8238,20 @@ Fade1_Store:
 	rcall	DacSrc_Target		;
 	sts	Ch2_DacTgtH,zh		;
 	sts	Ch2_DacTgtL,zl		;
-	lds	Reg1,Ch2_DacSrcH		;
-	lds	Reg0,Ch2_DacSrcL		;
-	lds	Reg2,Filterspeed		;
-	call	Filter_LP			;
-	sts	Ch2_DacSrcH,Reg1		;
+	lds	Reg1,Ch2_DacHoldH		; Held DAC source (V3.28)
+	lds	Reg0,Ch2_DacHoldL		;
+	lds	Reg2,FadeActive		;
+	tst	Reg2			;
+	breq	Fade2_Hold		; Steady: hold = the steady value
+	cp	Reg0,zl			; Switch: the highest of it and the
+	cpc	Reg1,zh			; steady value, so the current of a
+	brcc	Fade2_Held		; channel does not move during a switch
+Fade2_Hold:
+	movw	Reg1:Reg0,zh:zl		;
+Fade2_Held:
+	sts	Ch2_DacHoldH,Reg1		;
+	sts	Ch2_DacHoldL,Reg0		;
+	sts	Ch2_DacSrcH,Reg1		; DAC source = held value
 	sts	Ch2_DacSrcL,Reg0		;
 	mov	Reg2,Reg1			;
 	mov	Reg1,Reg0			;
@@ -8241,11 +8286,20 @@ Fade2_Store:
 	rcall	DacSrc_Target		;
 	sts	Ch3_DacTgtH,zh		;
 	sts	Ch3_DacTgtL,zl		;
-	lds	Reg1,Ch3_DacSrcH		;
-	lds	Reg0,Ch3_DacSrcL		;
-	lds	Reg2,Filterspeed		;
-	call	Filter_LP			;
-	sts	Ch3_DacSrcH,Reg1		;
+	lds	Reg1,Ch3_DacHoldH		; Held DAC source (V3.28)
+	lds	Reg0,Ch3_DacHoldL		;
+	lds	Reg2,FadeActive		;
+	tst	Reg2			;
+	breq	Fade3_Hold		; Steady: hold = the steady value
+	cp	Reg0,zl			; Switch: the highest of it and the
+	cpc	Reg1,zh			; steady value, so the current of a
+	brcc	Fade3_Held		; channel does not move during a switch
+Fade3_Hold:
+	movw	Reg1:Reg0,zh:zl		;
+Fade3_Held:
+	sts	Ch3_DacHoldH,Reg1		;
+	sts	Ch3_DacHoldL,Reg0		;
+	sts	Ch3_DacSrcH,Reg1		; DAC source = held value
 	sts	Ch3_DacSrcL,Reg0		;
 	mov	Reg2,Reg1			;
 	mov	Reg1,Reg0			;
@@ -8280,11 +8334,20 @@ Fade3_Store:
 	rcall	DacSrc_Target		;
 	sts	Ch4_DacTgtH,zh		;
 	sts	Ch4_DacTgtL,zl		;
-	lds	Reg1,Ch4_DacSrcH		;
-	lds	Reg0,Ch4_DacSrcL		;
-	lds	Reg2,Filterspeed		;
-	call	Filter_LP			;
-	sts	Ch4_DacSrcH,Reg1		;
+	lds	Reg1,Ch4_DacHoldH		; Held DAC source (V3.28)
+	lds	Reg0,Ch4_DacHoldL		;
+	lds	Reg2,FadeActive		;
+	tst	Reg2			;
+	breq	Fade4_Hold		; Steady: hold = the steady value
+	cp	Reg0,zl			; Switch: the highest of it and the
+	cpc	Reg1,zh			; steady value, so the current of a
+	brcc	Fade4_Held		; channel does not move during a switch
+Fade4_Hold:
+	movw	Reg1:Reg0,zh:zl		;
+Fade4_Held:
+	sts	Ch4_DacHoldH,Reg1		;
+	sts	Ch4_DacHoldL,Reg0		;
+	sts	Ch4_DacSrcH,Reg1		; DAC source = held value
 	sts	Ch4_DacSrcL,Reg0		;
 	mov	Reg2,Reg1			;
 	mov	Reg1,Reg0			;
