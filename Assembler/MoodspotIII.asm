@@ -1,7 +1,7 @@
 ;* ------------------------------------------------------------------------
 ;*  Title     :	TDE-lighttech MoodspotIII
-;*  Version   :	Application V3.26 Bootloader V4.3
-;*  File      :	MoodspotIII_V3.26_V4.3.asm
+;*  Version   :	Application V3.27 Bootloader V4.3
+;*  File      :	MoodspotIII_V3.27_V4.3.asm
 ;*  Part of   :	ATXMEGA32A4(U) @ 4MHz, PCB: 21010606
 ;*  Author    :	J.M. Fortanier
 ;*  Project   :	MoodspotIII
@@ -13,7 +13,7 @@
 ;* ------------------------------------------------------------------------ 
 ;*  Firmware Revision:
 .equ	FW_Major=3
-.equ	FW_Minor=26
+.equ	FW_Minor=27
 ;*
 ;*  IZI-Link Protocol Revision:
 .equ	Protocol_Major=1
@@ -141,6 +141,17 @@
 ;*	  sensitivity), so a channel's current does not jump at the switch
 ;*	Not taken over: V3.18/V3.19 Parallel fixes, WDled mode, Brownout 35V,
 ;*	the shared DAC (V3.22..V3.25), MaxCurrent crossfade (V3.23)
+;* V3.27	Dynamic mode switch crossfades the LIGHT of each channel (PWM x
+;*	current) instead of its PWM and its current separately. A channel's
+;*	light is PWM x own current, and in V3.26 both moved with the
+;*	crossfade, so the light moved as its square: a leaving channel went
+;*	out early (TW 1400K -> RGBW Green: red faded almost linearly instead
+;*	of fast-then-slow as the MoodSpot+) and an arriving one came in late
+;*	(a dip, RGBW Red <-> TW 1400K). The filter now runs on the light
+;*	(PWM level x DAC value) and the PWM level is that light / the
+;*	channel's present DAC value; the DAC still fades as in V3.26. At both
+;*	ends this is exactly the V3.26 / V3.17 PWM and current, so nothing
+;*	jumps. Outside a switch nothing changes (CalculateFade)
 ;* ------------------------------------------------------------------------
 
 ;* ------------------------------------------------------------------------
@@ -1442,6 +1453,10 @@ Ch3_DacSrcH:.BYTE 1
 Ch3_DacSrcL:.BYTE 1
 Ch4_DacSrcH:.BYTE 1
 Ch4_DacSrcL:.BYTE 1
+
+FadeActive:	.BYTE 1		; CalculateFade: <> 0 = Dynamic mode switch crossfade running (V3.27)
+FadeDivH:	.BYTE 1		; CalculateFade: present DAC value of the channel, divisor in FadePwm (V3.27)
+FadeDivL:	.BYTE 1		;
 
 ;* ------------------------------------------------------------------------
 
@@ -4336,9 +4351,8 @@ End_SwitchTimeout:
 	call	SwitchResetFilters		; First tick of a mode switch: input filters to the new inputs (V3.21)
 	call	CalculateDIM
 	call	ApplySensBeforeFade		; DAC targets, then the sensitivity before the crossfade (V3.25, V3.26)
-	call	DynamicModeFilter		; Crossfade at a Dynamic mode switch (V3.20)
+	call	CalculateFade		; Light crossfade at a Dynamic mode switch, DAC sources (V3.20, V3.27)
 	call	CalculateAdjustments
-	call	CalculateDacSource		; DAC level per channel, crossfaded at a mode switch (V3.26)
 	call	CalculatePWM
 
 ;* ------------------------------------------------------------------------
@@ -8095,59 +8109,40 @@ PositiveSlope:
 	ret
 
 ;* ------------------------------------------------------------------------
-;*  Function  :DynamicModeFilter
-;*  Purpose   :Filter output PWM during Dynamic Mode Switching (V3.20)
-;*  Arguments :Ch1_DimH/L etc.., Filterspeed (0 = no switch: output = input)
-;*  Uses      :Reg0, Reg1, Reg2, zh, zl
-;*  Returns   :DynFilt_Ch1_H/L, Ch1_Dim_H/L etc..
+;*  Function  :CalculateFade
+;*  Purpose   :Outputs of the Dynamic Mode Switch Filter (V3.20) and the DAC
+;*             source of every channel, read by Channel1..4SetDAC (V3.26).
+;*             Steady (no switch, Filterspeed = 0, and always in Parallel):
+;*               PWM level ChX_Dim_ = ChX_DimH (after the sensitivity) and DAC
+;*               source = own level before the sensitivity (TW: Master),
+;*               derated, as V3.17 (DacSrc_Target)
+;*             During a switch (V3.27) the DAC source of a channel follows its
+;*             steady value through the filter (as V3.26), and the filter also
+;*             runs on its LIGHT = PWM level x DAC value (FadeLight); the PWM
+;*             level is then that filtered light / the channel's present DAC
+;*             value (FadePwm). V3.26 filtered the PWM level instead, so a
+;*             channel's light (PWM x current, both fading) followed the square
+;*             of the fade: red left TW 1400K -> RGBW Green early (almost
+;*             linear instead of fast-then-slow as the MoodSpot+) and an
+;*             arriving channel came in late (a dip at RGBW Red <-> TW 1400K).
+;*             At the start and the end of a switch the PWM level is exactly the
+;*             steady value (light / DAC of the same steady values), so nothing
+;*             jumps, also where the real current is not proportional to the DAC
+;*             value (the DAC sets the peak, the ripple depends on the band); in
+;*             between the PWM level stays between the old and the new level.
+;*             Master: filtered as V3.20 (Tunable PWM period).
+;*             Parallel: Ch3 DAC source follows Ch2, as the Parallel copy in
+;*             CalculatePWM. Called after ApplySensBeforeFade, before
+;*             CalculateAdjustments (which derates the PWM level, as V3.17)
+;*  Arguments :Ch1..4_DimH/L, Ch1..4_DacTgtH/L, Master_DimH/L, Filterspeed,
+;*             MaxCurrent, TempDeratingH/L
+;*  Uses      :Reg0..Reg8, R0, R1, zh, zl
+;*  Returns   :Ch1..4_Dim_H/L, Master_Dim_H/L, Ch1..4_DacSrcH/L,
+;*             DynFilt_Ch1..4_H/L (light), DynFilt_Master_H/L
 ;* ------------------------------------------------------------------------
 
-DynamicModeFilter:
-	lds	zh,Ch1_DimH			; Get latest DMX Dimming value
-	lds	zl,Ch1_DimL			;
-	lds	Reg1,DynFilt_Ch1_H		; Get current filter output
-	lds	Reg0,DynFilt_Ch1_L		;
-	lds	Reg2,Filterspeed		; Get Filter TimeConstant
-	call	Filter_LP			;
-	sts	DynFilt_Ch1_H,Reg1		; Store 16bit Filter output
-	sts	DynFilt_Ch1_L,Reg0		;
-	sts	Ch1_Dim_H,Reg1		;
-	sts	Ch1_Dim_L,Reg0		;
-
-	lds	zh,Ch2_DimH			; Get latest DMX Dimming value
-	lds	zl,Ch2_DimL			;
-	lds	Reg1,DynFilt_Ch2_H		; Get current filter output
-	lds	Reg0,DynFilt_Ch2_L		;
-	lds	Reg2,Filterspeed		; Get Filter TimeConstant
-	call	Filter_LP			;
-	sts	DynFilt_Ch2_H,Reg1		; Store 16bit Filter output
-	sts	DynFilt_Ch2_L,Reg0		;
-	sts	Ch2_Dim_H,Reg1		;
-	sts	Ch2_Dim_L,Reg0		;
-
-	lds	zh,Ch3_DimH			; Get latest DMX Dimming value
-	lds	zl,Ch3_DimL			;
-	lds	Reg1,DynFilt_Ch3_H		; Get current filter output
-	lds	Reg0,DynFilt_Ch3_L		;
-	lds	Reg2,Filterspeed		; Get Filter TimeConstant
-	call	Filter_LP			;
-	sts	DynFilt_Ch3_H,Reg1		; Store 16bit Filter output
-	sts	DynFilt_Ch3_L,Reg0		;
-	sts	Ch3_Dim_H,Reg1		;
-	sts	Ch3_Dim_L,Reg0		;
-
-	lds	zh,Ch4_DimH			; Get latest DMX Dimming value
-	lds	zl,Ch4_DimL			;
-	lds	Reg1,DynFilt_Ch4_H		; Get current filter output
-	lds	Reg0,DynFilt_Ch4_L		;
-	lds	Reg2,Filterspeed		; Get Filter TimeConstant
-	call	Filter_LP			;
-	sts	DynFilt_Ch4_H,Reg1		; Store 16bit Filter output
-	sts	DynFilt_Ch4_L,Reg0		;
-	sts	Ch4_Dim_H,Reg1		;
-	sts	Ch4_Dim_L,Reg0		;
-
-	lds	zh,Master_DimH		; Get latest DMX Dimming value
+CalculateFade:
+	lds	zh,Master_DimH		; Master (Tunable PWM period), as V3.20
 	lds	zl,Master_DimL		;
 	lds	Reg1,DynFilt_Master_H		; Get current filter output
 	lds	Reg0,DynFilt_Master_L		;
@@ -8158,7 +8153,173 @@ DynamicModeFilter:
 	sts	Master_Dim_H,Reg1		;
 	sts	Master_Dim_L,Reg0		;
 
-End_DynamicModeFilter:
+	lds	Reg0,Filterspeed		; Switch running? (0 = no)
+	sbrc	F_Parallel,Parallel		; Parallel: never (no Dynamic modes)
+	clr	Reg0			;
+	sts	FadeActive,Reg0		;
+
+	lds	Reg1,Ch1_DacTgtH		; Ch1: steady DAC source, as V3.17
+	lds	Reg0,Ch1_DacTgtL		;
+	rcall	DacSrc_Target		;
+	sts	Ch1_DacTgtH,zh		;
+	sts	Ch1_DacTgtL,zl		;
+	lds	Reg1,Ch1_DacSrcH		; DAC source follows it through the filter
+	lds	Reg0,Ch1_DacSrcL		;
+	lds	Reg2,Filterspeed		;
+	call	Filter_LP			;
+	sts	Ch1_DacSrcH,Reg1		;
+	sts	Ch1_DacSrcL,Reg0		;
+	mov	Reg2,Reg1			; Its DAC value: the divisor during a switch
+	mov	Reg1,Reg0			;
+	rcall	DacOf			;
+	sts	FadeDivH,Reg2		;
+	sts	FadeDivL,Reg1		;
+	lds	Reg5,Ch1_DimH		; Steady light = level x DAC value
+	lds	Reg4,Ch1_DimL		;
+	lds	Reg2,Ch1_DacTgtH		;
+	lds	Reg1,Ch1_DacTgtL		;
+	rcall	FadeLight			; zh:zl = steady light
+	lds	Reg1,DynFilt_Ch1_H		; Filter the light
+	lds	Reg0,DynFilt_Ch1_L		;
+	lds	Reg2,Filterspeed		;
+	call	Filter_LP			;
+	sts	DynFilt_Ch1_H,Reg1		;
+	sts	DynFilt_Ch1_L,Reg0		;
+	lds	Reg2,FadeActive		;
+	tst	Reg2			;
+	brne	Fade1_Switch		;
+	lds	Reg1,Ch1_DimH		; Steady: the level, as V3.17
+	lds	Reg0,Ch1_DimL		;
+	rjmp	Fade1_Store			;
+Fade1_Switch:
+	rcall	FadePwm			; Switch: light / present DAC value
+Fade1_Store:
+	sts	Ch1_Dim_H,Reg1		;
+	sts	Ch1_Dim_L,Reg0		;
+
+	lds	Reg1,Ch2_DacTgtH		; Ch2
+	lds	Reg0,Ch2_DacTgtL		;
+	rcall	DacSrc_Target		;
+	sts	Ch2_DacTgtH,zh		;
+	sts	Ch2_DacTgtL,zl		;
+	lds	Reg1,Ch2_DacSrcH		;
+	lds	Reg0,Ch2_DacSrcL		;
+	lds	Reg2,Filterspeed		;
+	call	Filter_LP			;
+	sts	Ch2_DacSrcH,Reg1		;
+	sts	Ch2_DacSrcL,Reg0		;
+	mov	Reg2,Reg1			;
+	mov	Reg1,Reg0			;
+	rcall	DacOf			;
+	sts	FadeDivH,Reg2		;
+	sts	FadeDivL,Reg1		;
+	lds	Reg5,Ch2_DimH		;
+	lds	Reg4,Ch2_DimL		;
+	lds	Reg2,Ch2_DacTgtH		;
+	lds	Reg1,Ch2_DacTgtL		;
+	rcall	FadeLight			;
+	lds	Reg1,DynFilt_Ch2_H		;
+	lds	Reg0,DynFilt_Ch2_L		;
+	lds	Reg2,Filterspeed		;
+	call	Filter_LP			;
+	sts	DynFilt_Ch2_H,Reg1		;
+	sts	DynFilt_Ch2_L,Reg0		;
+	lds	Reg2,FadeActive		;
+	tst	Reg2			;
+	brne	Fade2_Switch		;
+	lds	Reg1,Ch2_DimH		;
+	lds	Reg0,Ch2_DimL		;
+	rjmp	Fade2_Store			;
+Fade2_Switch:
+	rcall	FadePwm			;
+Fade2_Store:
+	sts	Ch2_Dim_H,Reg1		;
+	sts	Ch2_Dim_L,Reg0		;
+
+	lds	Reg1,Ch3_DacTgtH		; Ch3
+	lds	Reg0,Ch3_DacTgtL		;
+	rcall	DacSrc_Target		;
+	sts	Ch3_DacTgtH,zh		;
+	sts	Ch3_DacTgtL,zl		;
+	lds	Reg1,Ch3_DacSrcH		;
+	lds	Reg0,Ch3_DacSrcL		;
+	lds	Reg2,Filterspeed		;
+	call	Filter_LP			;
+	sts	Ch3_DacSrcH,Reg1		;
+	sts	Ch3_DacSrcL,Reg0		;
+	mov	Reg2,Reg1			;
+	mov	Reg1,Reg0			;
+	rcall	DacOf			;
+	sts	FadeDivH,Reg2		;
+	sts	FadeDivL,Reg1		;
+	lds	Reg5,Ch3_DimH		;
+	lds	Reg4,Ch3_DimL		;
+	lds	Reg2,Ch3_DacTgtH		;
+	lds	Reg1,Ch3_DacTgtL		;
+	rcall	FadeLight			;
+	lds	Reg1,DynFilt_Ch3_H		;
+	lds	Reg0,DynFilt_Ch3_L		;
+	lds	Reg2,Filterspeed		;
+	call	Filter_LP			;
+	sts	DynFilt_Ch3_H,Reg1		;
+	sts	DynFilt_Ch3_L,Reg0		;
+	lds	Reg2,FadeActive		;
+	tst	Reg2			;
+	brne	Fade3_Switch		;
+	lds	Reg1,Ch3_DimH		;
+	lds	Reg0,Ch3_DimL		;
+	rjmp	Fade3_Store			;
+Fade3_Switch:
+	rcall	FadePwm			;
+Fade3_Store:
+	sts	Ch3_Dim_H,Reg1		;
+	sts	Ch3_Dim_L,Reg0		;
+
+	lds	Reg1,Ch4_DacTgtH		; Ch4
+	lds	Reg0,Ch4_DacTgtL		;
+	rcall	DacSrc_Target		;
+	sts	Ch4_DacTgtH,zh		;
+	sts	Ch4_DacTgtL,zl		;
+	lds	Reg1,Ch4_DacSrcH		;
+	lds	Reg0,Ch4_DacSrcL		;
+	lds	Reg2,Filterspeed		;
+	call	Filter_LP			;
+	sts	Ch4_DacSrcH,Reg1		;
+	sts	Ch4_DacSrcL,Reg0		;
+	mov	Reg2,Reg1			;
+	mov	Reg1,Reg0			;
+	rcall	DacOf			;
+	sts	FadeDivH,Reg2		;
+	sts	FadeDivL,Reg1		;
+	lds	Reg5,Ch4_DimH		;
+	lds	Reg4,Ch4_DimL		;
+	lds	Reg2,Ch4_DacTgtH		;
+	lds	Reg1,Ch4_DacTgtL		;
+	rcall	FadeLight			;
+	lds	Reg1,DynFilt_Ch4_H		;
+	lds	Reg0,DynFilt_Ch4_L		;
+	lds	Reg2,Filterspeed		;
+	call	Filter_LP			;
+	sts	DynFilt_Ch4_H,Reg1		;
+	sts	DynFilt_Ch4_L,Reg0		;
+	lds	Reg2,FadeActive		;
+	tst	Reg2			;
+	brne	Fade4_Switch		;
+	lds	Reg1,Ch4_DimH		;
+	lds	Reg0,Ch4_DimL		;
+	rjmp	Fade4_Store			;
+Fade4_Switch:
+	rcall	FadePwm			;
+Fade4_Store:
+	sts	Ch4_Dim_H,Reg1		;
+	sts	Ch4_Dim_L,Reg0		;
+
+	sbrs	F_Parallel,Parallel		; Parallel: Ch3 DAC source follows Ch2
+	ret				;
+	lds	Reg1,Ch2_DacSrcH		;
+	lds	Reg0,Ch2_DacSrcL		;
+	sts	Ch3_DacSrcH,Reg1		;
+	sts	Ch3_DacSrcL,Reg0		;
 	ret
 
 ;* ------------------------------------------------------------------------
@@ -8206,7 +8367,7 @@ End_SwitchResetFilters:
 ;* ------------------------------------------------------------------------
 ;*  Function  :ApplySensBeforeFade
 ;*  Purpose   :First stores every channel's level BEFORE the sensitivity as
-;*             its own DAC target (ChX_DacTgt, read by CalculateDacSource):
+;*             its own DAC target (ChX_DacTgt, read by CalculateFade):
 ;*             the DAC current of a channel follows its own level, as V3.17
 ;*             (V3.26; V3.22..V3.25 took one shared level from the highest).
 ;*             Then applies the sensitivity (TWSens in Tunable, SensCh1..4 in
@@ -8288,72 +8449,46 @@ ApplySensBeforeFade:
 	ret
 
 ;* ------------------------------------------------------------------------
-;*  Function  :CalculateDacSource
-;*  Purpose   :DAC source of every channel, read by Channel1..4SetDAC (V3.26).
-;*             Target per channel, as the DAC source of V3.17:
-;*               Tunable: Master_DimH (not derated, as V3.17)
-;*               else   : own level BEFORE the sensitivity (ChX_DacTgt), times
-;*                        the temperature derating (as CalculateAdjustments
-;*                        did on ChX_DimH in V3.17; not in TestMode)
-;*             Each channel follows its target through Filter_LP with
-;*             Filterspeed: outside a mode switch Filterspeed = 0 and it is the
-;*             target, during a switch its current moves from the old mode's
-;*             level (TW: Master) to the new one (RGBW: own level) instead of
-;*             jumping at the switch (a red dip at TW -> RGBW).
-;*             Parallel: Ch3 follows Ch2, as the Parallel copy in CalculatePWM.
-;*             Called after CalculateAdjustments, before CalculatePWM
-;*  Arguments :Ch1..4_DacTgtH/L, Master_DimH/L, TempDeratingH/L, Filterspeed
-;*  Uses      :Reg0..Reg5, R0, R1, zh, zl
-;*  Returns   :Ch1..4_DacSrcH/L
+;*  Functions :CalculateFade helpers (V3.26, V3.27)
 ;* ------------------------------------------------------------------------
 
-CalculateDacSource:
-	lds	Reg1,Ch1_DacTgtH		; Ch1
-	lds	Reg0,Ch1_DacTgtL		;
-	rcall	DacSrc_Target		; zh:zl = target
-	lds	Reg1,Ch1_DacSrcH		; Filter state
-	lds	Reg0,Ch1_DacSrcL		;
-	lds	Reg2,Filterspeed		; 0 = no mode switch: state = target
-	call	Filter_LP			;
-	sts	Ch1_DacSrcH,Reg1		;
-	sts	Ch1_DacSrcL,Reg0		;
+DacOf:					; Reg2:Reg1 = DAC source -> Reg2:Reg1 = DAC value,
+	lds	Reg0,MaxCurrent		; as Channel1..4SetDAC (not WD, not ChangeOver)
+	subi	Reg0,DacMinimumHF		; Uses Reg0, R0, R1
+	call	Mul_8x16			;
+	subi	Reg2,(256-DacMinimumHF)	;
+	ret
 
-	lds	Reg1,Ch2_DacTgtH		; Ch2
-	lds	Reg0,Ch2_DacTgtL		;
-	rcall	DacSrc_Target		;
-	lds	Reg1,Ch2_DacSrcH		;
-	lds	Reg0,Ch2_DacSrcL		;
-	lds	Reg2,Filterspeed		;
-	call	Filter_LP			;
-	sts	Ch2_DacSrcH,Reg1		;
-	sts	Ch2_DacSrcL,Reg0		;
+FadeLight:				; Reg5:Reg4 = PWM level, Reg2:Reg1 = DAC source
+	rcall	DacOf			; -> zh:zl = light = level x DAC value / 65536
+	mov	Reg3,Reg2			; Uses Reg0..Reg3, R0, R1
+	mov	Reg2,Reg1			;
+	call	Mul_16x16			; Reg3:Reg2:Reg1:Reg0 = level x DAC value
+	mov	zh,Reg3			;
+	mov	zl,Reg2			;
+	ret
 
-	lds	Reg1,Ch3_DacTgtH		; Ch3
-	lds	Reg0,Ch3_DacTgtL		;
-	rcall	DacSrc_Target		;
-	lds	Reg1,Ch3_DacSrcH		;
-	lds	Reg0,Ch3_DacSrcL		;
-	lds	Reg2,Filterspeed		;
-	call	Filter_LP			;
-	sts	Ch3_DacSrcH,Reg1		;
-	sts	Ch3_DacSrcL,Reg0		;
-
-	lds	Reg1,Ch4_DacTgtH		; Ch4
-	lds	Reg0,Ch4_DacTgtL		;
-	rcall	DacSrc_Target		;
-	lds	Reg1,Ch4_DacSrcH		;
-	lds	Reg0,Ch4_DacSrcL		;
-	lds	Reg2,Filterspeed		;
-	call	Filter_LP			;
-	sts	Ch4_DacSrcH,Reg1		;
-	sts	Ch4_DacSrcL,Reg0		;
-
-	sbrs	F_Parallel,Parallel		; Parallel: Ch3 follows Ch2
+FadePwm:					; Reg1:Reg0 = light -> Reg1:Reg0 = PWM level =
+	mov	Reg2,Reg1			; light x 65536 / FadeDiv (max 0xFFFF)
+	mov	Reg1,Reg0			; Uses Reg0..Reg8
+	clr	Reg0			; Dividend = light << 8
+	clr	Reg5			;
+	lds	Reg4,FadeDivH		; Divisor = the channel's present DAC value
+	lds	Reg3,FadeDivL		; (>= 25*256, never 0)
+	call	Div_24_24			; Reg2:Reg1:Reg0 = high byte, Reg8:Reg7:Reg6 = rest
+	cp	Reg1,Zero			;
+	cpc	Reg2,Zero			;
+	brne	FadePwm_Full		; >= 1.0
+	push	Reg0			; High byte of the PWM level
+	mov	Reg2,Reg7			; Dividend = rest << 8 (rest < divisor)
+	mov	Reg1,Reg6			;
+	clr	Reg0			;
+	call	Div_24_24			; Reg0 = low byte (divisor unchanged)
+	pop	Reg1			;
 	ret				;
-	lds	Reg1,Ch2_DacSrcH		;
-	lds	Reg0,Ch2_DacSrcL		;
-	sts	Ch3_DacSrcH,Reg1		;
-	sts	Ch3_DacSrcL,Reg0		;
+FadePwm_Full:
+	ser	Reg1			;
+	ser	Reg0			;
 	ret
 
 DacSrc_Target:				; Reg1:Reg0 = own level -> zh:zl = target
