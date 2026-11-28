@@ -1,0 +1,22 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Atmel Studio Solution File, Format Version 11.00
+VisualStudioVersion = 14.0.23107.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{18226A42-8477-4023-8AD2-40C49DA407C9}") = "MoodSpotIII_IZI_Xmega32A4U", "MoodSpotIII_IZI_Xmega32A4U.asmproj", "{DA58EB29-89EE-4682-8D9D-29695E4A1C5E}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|AVR = Debug|AVR
+		Release|AVR = Release|AVR
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{DA58EB29-89EE-4682-8D9D-29695E4A1C5E}.Debug|AVR.ActiveCfg = Debug|AVR
+		{DA58EB29-89EE-4682-8D9D-29695E4A1C5E}.Debug|AVR.Build.0 = Debug|AVR
+		{DA58EB29-89EE-4682-8D9D-29695E4A1C5E}.Release|AVR.ActiveCfg = Release|AVR
+		{DA58EB29-89EE-4682-8D9D-29695E4A1C5E}.Release|AVR.Build.0 = Release|AVR
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal
